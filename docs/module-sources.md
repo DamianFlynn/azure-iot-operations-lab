@@ -47,8 +47,10 @@ All versions are pinned. Everything is pulled **anonymously**: no registry login
 | aio-deps | Device Registry namespace | hand-written | | Gap |
 | aio-deps | Secrets and cloud-connection identities | AVM `avm/res/managed-identity/user-assigned-identity` | 0.6.0 | |
 | broker-external | Broker authentication, authorization, listener | hand-written (`Microsoft.IoTOperations` 2026-10-01) | | Gap: AVM `iot-operations/instance` is only *Proposed* |
-| iot-hub | IoT Hub (F1) + IoT Hub Data Contributor for the operator | AVM `avm/res/devices/iot-hub` | 0.4.0 | No IVS module. Module defaults kept where secure (local auth, device SAS and module SAS off); public network access set on |
-| experiments | Data flow endpoint + data flow to IoT Hub (evidence only, not deployed by CI) | hand-written | | Same gap as the broker resources |
+| cloud-sinks | Event Hubs namespace + hub (switch) | AVM `avm/res/event-hub/namespace` | 0.15.3 | No IVS module. Local auth off, Kafka on |
+| cloud-sinks | Event Grid namespace with MQTT, topic space, test client, bindings (switch) | AVM `avm/res/event-grid/namespace` | 0.8.0 | No IVS module |
+| cloud-sinks | Delta container, schema + version, container role assignments | hand-written container and schema; AVM `ptn/authorization/resource-role-assignment` 0.1.2 | | Schema registry schemas are a gap, like the registry itself |
+| dataflows | Data flow profile, endpoints, flows | hand-written (`Microsoft.IoTOperations` 2026-10-01) | | Same gap as the broker resources |
 | registry | Container registry | AVM `avm/res/container-registry/registry` | 0.13.3 | IVS `ptn/lz/container-registry` 0.3.0 doesn't fit a lab: subscription scope with its own resource group, a forced `CanNotDelete` lock, no outputs, no role-assignment input, and default tags that name a person |
 | registry | Pull identity + federated credential | AVM `user-assigned-identity` | 0.6.0 | |
 | ci | CI identity + two federated credentials | AVM `user-assigned-identity` | 0.6.0 | |
@@ -89,3 +91,7 @@ Each gap has neither an IVS pattern nor an AVM module (AVM index checked 2026-12
 | Managed Grafana `grafanaIntegrations` | **IVS back** | Add an `azureMonitorWorkspaceIntegrations` parameter to `res/dashboard/grafana` |
 | Container registry for a single workload | **IVS back** | `ptn/lz/container-registry`: make the lock optional, accept role assignments, return the login server, drop personal default tags |
 | Provider registration | **IVS back** | `ptn/management/register-providers`: least-privilege role for its identity |
+
+## Legacy
+
+`legacy/iot-hub-direct-bridge/` (IoT Hub F1 via AVM `devices/iot-hub` 0.4.0, the data-flow-to-IoT-Hub experiment) is kept as evidence and is **not deployed**. See its README.

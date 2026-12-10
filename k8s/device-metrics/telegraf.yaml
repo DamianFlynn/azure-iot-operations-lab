@@ -1,0 +1,71 @@
+# Device telemetry -> Prometheus metrics at the edge (the Grafana route, lab session 5).
+# Telegraf (official image, pinned by digest) subscribes to the house broker for ESPHome sensor states
+# (<node>/sensor/<name>/state, raw numbers) and exposes them as Prometheus metrics on :9273:
+#   esphome_sensor_value{node="esp32-sim", sensor="temperature"} 22.4
+# The cluster's managed Prometheus agent (ama-metrics) scrapes it (ama-metrics-prometheus-config.yaml) into the
+# Azure Monitor workspace that Managed Grafana already reads. Cost: a few samples a minute of workspace ingestion.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: telegraf-conf
+  namespace: lab-home
+data:
+  telegraf.conf: |
+    [agent]
+      interval = "15s"
+      omit_hostname = true
+    [[inputs.mqtt_consumer]]
+      servers = ["tcp://mosquitto.lab-home.svc.cluster.local:1883"]
+      topics = ["+/sensor/+/state"]
+      client_id = "telegraf-device-metrics"
+      qos = 0
+      data_format = "value"
+      data_type = "float"
+      name_override = "esphome_sensor"
+      tagexclude = ["topic"]
+      [[inputs.mqtt_consumer.topic_parsing]]
+        topic = "+/sensor/+/state"
+        tags = "node/_/sensor/_"
+    [[outputs.prometheus_client]]
+      listen = ":9273"
+      metric_version = 2
+      expiration_interval = "180s"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: telegraf-exporter
+  namespace: lab-home
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: telegraf-exporter}
+  template:
+    metadata:
+      labels: {app: telegraf-exporter}
+    spec:
+      containers:
+        - name: telegraf
+          image: docker.io/library/telegraf@sha256:cf86d98a43dc341ef551f0ed9e7d0e77363ef8be1de2fb6de4fb4103fb415da1 # 1.40.4-alpine
+          ports:
+            - {name: metrics, containerPort: 9273}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: conf, mountPath: /etc/telegraf}
+      volumes:
+        - name: conf
+          configMap: {name: telegraf-conf}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: telegraf-exporter
+  namespace: lab-home
+spec:
+  selector: {app: telegraf-exporter}
+  ports:
+    - {name: metrics, port: 9273, targetPort: 9273}

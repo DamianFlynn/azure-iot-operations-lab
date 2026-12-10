@@ -1,8 +1,9 @@
-# Part 5: a stand-in for the house's own MQTT broker (the Home Assistant Mosquitto), bridged two ways:
+# Part 5: a stand-in for the house's own MQTT broker (the Home Assistant Mosquitto), bridged to the edge:
 #   connection aio     -> the AIO broker's external listener (lab-external, TLS 8883, X.509 CN=home-bridge)
-#   connection iothub  -> Azure IoT Hub's MQTT front end, as ONE device (home-bridge, X.509 thumbprint)
+# The cloud leg is Azure IoT Operations data flows (infra/aio/dataflows.bicep), not a second bridge.
+# (A direct bridge to IoT Hub was tested in session 4: legacy/iot-hub-direct-bridge.)
 # Image pinned by digest (eclipse-mosquitto 2.1.4-alpine, multi-arch index). Applied with envsubst:
-#   NODE_IP (the listener's ServiceLB address) and IOT_HUB_HOST (<hub>.azure-devices.net).
+#   NODE_IP (the listener's ServiceLB address).
 # Topics follow ESPHome's defaults: <node>/<component>/<name>/state, .../command, <node>/status.
 apiVersion: v1
 kind: Namespace
@@ -51,29 +52,6 @@ data:
     # in: commands from the cloud side -> <node>/<component>/<name>/command
     topic +/+/+/command in 1 "" lab/edge01/home/
 
-    # --- Bridge 2: house -> Azure IoT Hub, as one device identity ---
-    connection iothub
-    address ${IOT_HUB_HOST}:8883
-    remote_clientid home-bridge
-    remote_username ${IOT_HUB_HOST}/home-bridge/?api-version=2021-04-12
-    # both bridges use remote client id home-bridge, so each needs its own local client id
-    local_clientid bridge-iothub
-    # IoT Hub accepts publishes (and wills) only on devices/<id>/messages/events/: no $SYS will.
-    notifications false
-    bridge_protocol_version mqttv311
-    try_private false
-    cleansession true
-    bridge_cafile /etc/ssl/certs/ca-certificates.crt
-    bridge_certfile /bridge/iothub/tls.crt
-    bridge_keyfile /bridge/iothub/tls.key
-    # IoT Hub accepts telemetry only on devices/<id>/messages/events/<property bag>. Mosquitto can't put a
-    # wildcard inside a level ("src=+" is refused), so there are two ways to keep the sensor's topic:
-    #  (a) a pattern: the local topic is appended as extra levels after events/ (tested: see the journal);
-    #  (b) one static line per topic, with the topic URL-encoded in the property bag.
-    topic +/sensor/humidity/state out 1 "" devices/home-bridge/messages/events/
-    topic "" out 1 esp32-sim/sensor/temperature/state devices/home-bridge/messages/events/src=esp32-sim%2Fsensor%2Ftemperature%2Fstate
-    # Cloud-to-device messages for the bridge device land locally under iothub/c2d/
-    topic # in 1 iothub/c2d/ devices/home-bridge/messages/devicebound/
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -101,14 +79,11 @@ spec:
           volumeMounts:
             - {name: conf, mountPath: /mosquitto/config}
             - {name: aio, mountPath: /bridge/aio, readOnly: true}
-            - {name: iothub, mountPath: /bridge/iothub, readOnly: true}
       volumes:
         - name: conf
           configMap: {name: mosquitto-conf}
         - name: aio
           secret: {secretName: home-bridge-aio, defaultMode: 0440}
-        - name: iothub
-          secret: {secretName: home-bridge-iothub, defaultMode: 0440}
 ---
 apiVersion: v1
 kind: Service

@@ -38,10 +38,19 @@ case "$layer" in
     # Needs the ConfigMap from scripts/broker-pki.sh first, and the edge online (custom-location writes).
     args=(deployment group --resource-group "$LAB_RG" --name "broker-ext-$stamp"
           --template-file "$root/infra/aio/broker-external.bicep") ;;
-  iot-hub)
-    args=(deployment group --resource-group "$LAB_RG" --name "iothub-$stamp"
-          --template-file "$root/infra/iot-hub/main.bicep"
-          --parameters operatorPrincipalId="$("$AZ" ad signed-in-user show --query id -o tsv)") ;;
+  cloud-sinks)
+    # Paid parts only when asked: LAB_EVENTHUBS=true / LAB_EVENTGRID=true (then scripts/sinks-off.sh after).
+    # LAB_EG_PROBE_THUMB: SHA-256 thumbprint of the Event Grid test client certificate (scripts/dataflow-test.sh).
+    args=(deployment group --resource-group "$LAB_RG" --name "sinks-$stamp"
+          --template-file "$root/infra/cloud-sinks/main.bicep"
+          --parameters operatorPrincipalId="$("$AZ" ad signed-in-user show --query id -o tsv)"
+                       deployEventHubs="${LAB_EVENTHUBS:-false}" deployEventGrid="${LAB_EVENTGRID:-false}"
+                       eventGridProbeThumbprint="${LAB_EG_PROBE_THUMB:-}") ;;
+  dataflows)
+    # Needs the edge online; the switches must match the cloud-sinks layer.
+    args=(deployment group --resource-group "$LAB_RG" --name "dataflows-$stamp"
+          --template-file "$root/infra/aio/dataflows.bicep"
+          --parameters enableEventHubs="${LAB_EVENTHUBS:-false}" enableEventGrid="${LAB_EVENTGRID:-false}") ;;
   registry)
     issuer=$("$AZ" connectedk8s show -g "$LAB_RG" -n "$LAB_CLUSTER" --query oidcIssuerProfile.issuerUrl -o tsv)
     args=(deployment group --resource-group "$LAB_RG" --name "reg-$stamp"
@@ -52,7 +61,7 @@ case "$layer" in
           --template-file "$root/infra/ci/main.bicep"
           --parameters githubRepository="${GITHUB_REPOSITORY:?set GITHUB_REPOSITORY=owner/repo}"
                        githubOwnerId="${GITHUB_OWNER_ID:-}" githubRepositoryId="${GITHUB_REPOSITORY_ID:-}") ;;
-  *) echo "usage: $0 landing-zone|lab|arc-ssh|monitoring|aio-deps|broker-external|iot-hub|registry|ci [--what-if-only]" >&2; exit 2 ;;
+  *) echo "usage: $0 landing-zone|lab|arc-ssh|monitoring|aio-deps|broker-external|dataflows|cloud-sinks|registry|ci [--what-if-only]" >&2; exit 2 ;;
 esac
 echo "== what-if $layer ($stamp)"
 "$AZ" "${args[0]}" "${args[1]}" what-if "${args[@]:2}" 2>&1 | sed -e "s/\x1b\[[0-9;]*m//g" || true

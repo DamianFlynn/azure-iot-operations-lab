@@ -99,6 +99,8 @@ Neither happens. A redeploy of the same template left the live resource and the 
 
 ## Session 4: the house broker, IoT Hub (part 5, 2026-12-10)
 
+**Rows 35, 37 and 40 and the IoT Hub traps are now a legacy aside** (`legacy/iot-hub-direct-bridge/`, not deployed; the hub was deleted in session 5). Rows 36, 38 and 39 (the AIO bridge) stand.
+
 | # | Step | Bicep or CLI | Why | Command (as run) |
 |---|---|---|---|---|
 | 35 | IoT Hub F1 | **Bicep** (`infra/iot-hub`, AVM `devices/iot-hub` 0.4.0) | | `scripts/deploy.sh iot-hub` (8 min 27 s) |
@@ -128,3 +130,23 @@ Neither happens. A redeploy of the same template left the live resource and the 
 - a client id other than the device id gets CONNACK 5.
 
 The data flow endpoint has no username field and generates its own client id. Learn lists no IoT Hub endpoint type; the cloud MQTT target it documents is Event Grid.
+
+## Session 5: data flows to the cloud and back, devices in Grafana (2026-12-10)
+
+| # | Step | Bicep or CLI | Why | Command (as run) |
+|---|---|---|---|---|
+| 41 | Cloud sinks: Delta container + schema (always); Event Hubs and Event Grid (switches) | **Bicep** (`infra/cloud-sinks`) | | `LAB_EVENTHUBS=true LAB_EVENTGRID=true LAB_EG_PROBE_THUMB=<sha256> scripts/deploy.sh cloud-sinks` |
+| 42 | Data flow profile, endpoints, flows | **Bicep** (`infra/aio/dataflows.bicep`) | | `LAB_EVENTHUBS=true LAB_EVENTGRID=true scripts/deploy.sh dataflows` |
+| 43 | Event Grid test client certificate | openssl | Key material stays off the repo | in the session journal; thumbprint into `LAB_EG_PROBE_THUMB` |
+| 44 | End-to-end test | probe through the Arc tunnel and on Event Grid | | `scripts/dataflow-test.sh`; Delta via `az storage fs file list … --auth-mode login` |
+| 45 | Telegraf exporter + managed Prometheus scrape job | kubectl (`k8s/device-metrics/`) | Kubernetes objects; ama-metrics reads the ConfigMap by name | `kubectl apply -f k8s/device-metrics/` |
+| 46 | Grafana dashboard import and panel render | Grafana HTTP API with an Entra token | Grafana content isn't ARM | `scripts/grafana-dashboard.sh` (Grafana on) |
+| 47 | Paid sinks off | CLI | Incremental Bicep never deletes | `scripts/sinks-off.sh` |
+
+**Trap: Event Grid namespaces in a region with zones must be zone-redundant.** `isZoneRedundant: false` fails in northeurope with `InvalidRequest … Please create namespace with IsZoneRedundant property set to true`.
+
+**Trap: the AVM Event Hubs module adds a SAS rule to each hub by default.** Set `authorizationRules: []`, both on the namespace and on the hub.
+
+**Trap: a map entry moves its input** (see docs/dataflows.md).
+
+**Trap: the lab's nightly auto-shutdown (19:00, GMT Standard Time) deallocates the VM mid-session.** The Arc SSH tunnels die with `404 There are no listeners connected for the endpoint`, while Arc still reports `Connected` for a while.

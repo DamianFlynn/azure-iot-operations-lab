@@ -13,6 +13,7 @@ password, 0x8C = Bad authentication method) instead of a library's paraphrase.
 Exit code 0 when every reason code was Success / Granted QoS, 1 otherwise, 2 on a transport error.
 """
 import argparse
+import json
 import socket
 import ssl
 import struct
@@ -204,6 +205,10 @@ def main():
                         i += 2
                     plen, i = read_varint(body, i)
                     msg = body[i + plen:].decode(errors="replace")
+                    try:  # one line per message, even when the sender pretty-prints JSON
+                        msg = json.dumps(json.loads(msg), separators=(",", ":"), sort_keys=True)
+                    except ValueError:
+                        pass
                     print(f"MESSAGE {topic} {msg}{retained}")
                     seen += 1
                     if qos == 1:

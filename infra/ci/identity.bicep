@@ -49,8 +49,9 @@ var contributor = 'b24988ac-6180-42a0-ab88-20f7382dd24c'
 var rbacAdmin = 'f58310d9-a9f6-439a-9e8d-f62e7b41a168'
 // Roles the lab templates assign: Key Vault Secrets Officer, Azure Connected Machine Onboarding,
 // Virtual Machine Administrator Login, Grafana Admin, Monitoring Data Reader, Monitoring Reader,
-// Storage Blob Data Contributor, AcrPull, IoT Hub Data Contributor.
-var assignable = 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7, b64e21ea-ac4e-4cdf-9dc9-5b892992bee7, 1c0163c0-47e6-4577-8991-ea5c82e286e4, 22926164-76b3-42b3-bc55-97df8dab3e41, b0d8363b-8ddd-447d-831f-62ca05bff136, 43d0d8ad-25c7-4714-9337-8ba259a9fe05, ba92f5b4-2d11-453d-a403-e96b0029c9fe, 7f951dda-4ed3-4680-a7ca-43fe172d538d, 4fc6c259-987e-4a07-842e-c321cc9d413f'
+// Storage Blob Data Contributor, AcrPull; data flows (session 5): Azure Event Hubs Data Sender and Receiver,
+// EventGrid TopicSpaces Publisher and Subscriber, Storage Blob Data Reader (operator reads the Delta table).
+var assignable = 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7, b64e21ea-ac4e-4cdf-9dc9-5b892992bee7, 1c0163c0-47e6-4577-8991-ea5c82e286e4, 22926164-76b3-42b3-bc55-97df8dab3e41, b0d8363b-8ddd-447d-831f-62ca05bff136, 43d0d8ad-25c7-4714-9337-8ba259a9fe05, ba92f5b4-2d11-453d-a403-e96b0029c9fe, 7f951dda-4ed3-4680-a7ca-43fe172d538d, 2b629674-e913-4c01-ae53-ef4638d8f975, a638d3c7-ab3a-418d-83e6-5f17a39d4fde, a12b0b94-b317-4dcd-84a8-502ce99884c6, 4b0f2fd7-60b4-4eca-896f-4435034f8bf5, 2a2b9908-6ea1-4ae2-8e65-a410df84e7d1'
 
 module rgContributor 'br/public:avm/res/authorization/role-assignment/rg-scope:0.1.1' = {
   name: 'ci-rg-contributor'

@@ -6,8 +6,9 @@ This is the reference code for the **Azure IoT Operations at the edge** blog ser
 2. K3s on it, Arc-enabled as a Kubernetes cluster.
 3. Azure IoT Operations **Standard** with secure settings.
 4. A broker listener for clients outside the cluster: TLS, X.509 and service-account-token authentication, an authorization policy.
-5. The house's own MQTT world meets the cloud: a Mosquitto stand-in bridged to that listener and to IoT Hub (F1), with a simulated ESPHome device.
-6. The later parts, as the series goes on.
+5. The house's own MQTT world (Mosquitto, Home Assistant, ESPHome devices) meets the edge broker: a Mosquitto stand-in bridged to that listener, with a simulated ESPHome device.
+6. Data flows from the edge broker to the cloud and back (Event Hubs, Delta on ADLS Gen2, Event Grid MQTT), and device graphs in Grafana. See `docs/dataflows.md`.
+7. The later parts, as the series goes on.
 
 ### Standard, as built (and what Essentials would change)
 
@@ -52,9 +53,11 @@ The lab is a single node and the parts built so far use no OPC UA connector and 
 | `infra/aio/main.bicep` | Azure IoT Operations dependencies: schema-registry storage, schema registry, Device Registry namespace, two user-assigned identities |
 | `infra/aio/broker-external.bicep` | Part 4: LoadBalancer listener on 8883 with automatic TLS, X.509 + SAT authentication, an allow-only authorization policy |
 | `infra/registry/` | Container registry (Basic, no admin user, no anonymous pull) and the pull identity federated to a cluster service account |
-| `infra/iot-hub/` | IoT Hub F1 (local auth off: X.509 devices, Entra for people and tools) |
-| `infra/experiments/` | Experiments kept as evidence, not part of the lab (data flow to IoT Hub: doesn't connect) |
-| `k8s/`, `containers/` | Kubernetes manifests (registry pull binding, the house broker and the simulated ESP32) and the test image |
+| `infra/cloud-sinks/` | The cloud ends of the data flows: Delta container + schema (always), Event Hubs and Event Grid MQTT (switches, off by default) |
+| `infra/aio/dataflows.bicep` | Data flow profile, endpoints (managed identity) and flows, with a transform |
+| `grafana/` | Dashboards as JSON, and rendered panels |
+| `legacy/iot-hub-direct-bridge/` | Not deployed: the session 4 IoT Hub evidence, kept for a sidebar |
+| `k8s/`, `containers/` | Kubernetes manifests (registry pull binding, the house broker and the simulated ESP32, the device-metrics exporter) and the test image |
 | `tools/mqtt5_probe.py` | A standard-library MQTT 5 client for the listener tests (no installs on the operator host) |
 | `infra/ci/` | The GitHub Actions identity: a managed identity with federated credentials, least-privilege roles |
 | `scripts/` | Operator scripts (`deploy.sh <layer>` runs what-if, then create); `scripts/vm/` runs on the VM |
@@ -92,10 +95,14 @@ scripts/aio-deploy.sh                                  # needs kubectl through: 
 scripts/broker-pki.sh                                  # test CA + device certs (kept in ~/iot-lab-work/pki) + ConfigMap
 scripts/deploy.sh broker-external
 scripts/broker-external-test.sh                        # 11 cases from the operator host, through an Arc SSH tunnel
-# part 5 - the house broker, bridged to AIO and to IoT Hub
-scripts/deploy.sh iot-hub
-scripts/home-broker.sh                                 # certs, IoT Hub device identity, Mosquitto, simulated ESP32
+# part 5 - the house broker, bridged to the AIO broker
+scripts/home-broker.sh                                 # certs, Mosquitto, simulated ESP32
 scripts/home-broker-test.sh                            # AIO side, through the Arc tunnel
+# data flows to the cloud and back (paid sinks only for a test: scripts/sinks-off.sh after)
+LAB_EVENTHUBS=true LAB_EVENTGRID=true LAB_EG_PROBE_THUMB=<sha256> scripts/deploy.sh cloud-sinks
+LAB_EVENTHUBS=true LAB_EVENTGRID=true scripts/deploy.sh dataflows
+scripts/dataflow-test.sh
+kubectl apply -f k8s/device-metrics/                   # device metrics -> managed Prometheus -> Grafana
 # container registry (addendum)
 scripts/deploy.sh registry
 scripts/acr-build.sh containers/hello-edge lab/hello-edge 0.1.0

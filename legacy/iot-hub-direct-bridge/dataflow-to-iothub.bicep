@@ -1,9 +1,9 @@
-// Part 5 EXPERIMENT (kept as evidence, not part of the lab): can an Azure IoT Operations data flow use IoT Hub's
+// LEGACY aside, session 4 EXPERIMENT (kept as evidence, not part of the lab, not deployed by CI): can an Azure IoT Operations data flow use IoT Hub's
 // MQTT front end as a "custom MQTT broker" destination? Learn (data flow endpoints, 2026-11-11) lists no IoT Hub
 // endpoint type; Event Grid MQTT and Event Hubs/Kafka are the documented cloud targets.
 // IoT Hub's MQTT needs client id == device id AND username "<hub>.azure-devices.net/<device>/?api-version=...";
 // the data flow endpoint generates its client id (prefix + data flow instance) and has no username field.
-// Result: see docs/cli-only-steps.md (part 5) and the lab journal. Deploy with scripts/deploy.sh is NOT wired.
+// Result: see README.md in this folder.
 targetScope = 'resourceGroup'
 
 param aioInstanceName string = 'aio-iot-lab-ne'

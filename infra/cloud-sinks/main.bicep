@@ -1,0 +1,195 @@
+// Part 5/8: the cloud ends of the Azure IoT Operations data flows (lab session 5).
+// Free or near-free parts are always on; the paid ones sit behind switches that default to OFF, so CI (which
+// deploys with defaults) never creates them. Turn them on for a test session, then off + scripts/sinks-off.sh.
+//  - always: container `telemetry` (Delta tables) in the existing ADLS Gen2 account (the schema-registry account,
+//    hierarchical namespace on), the Delta output schema in the schema registry, Storage Blob Data Contributor
+//    on that container for the AIO cloud-connection identity, Storage Blob Data Reader for the operator;
+//  - deployEventHubs: Event Hubs Standard, 1 TU (EUR 0.0273/h), event hub `telemetry`, local auth off,
+//    Data Sender + Receiver for the AIO identity (AVM event-hub/namespace);
+//  - deployEventGrid: Event Grid namespace with the MQTT broker (EUR 0.0365/h per TU), topic space `lab`
+//    (lab/#, cmd/#), TopicSpaces Publisher + Subscriber for the AIO identity, and an optional X.509 test client
+//    (AVM event-grid/namespace).
+targetScope = 'resourceGroup'
+
+param location string = resourceGroup().location
+param expires string = '2027-03-05'
+param deployEventHubs bool = false
+param deployEventGrid bool = false
+@description('Object id of the person who reads the Delta table and tests the brokers.')
+param operatorPrincipalId string
+@description('SHA-256 thumbprint of the X.509 test client for the Event Grid broker (empty = no client).')
+param eventGridProbeThumbprint string = ''
+param schemaRegistryName string = 'sr-iot-lab-ne'
+
+var tags = {
+  purpose: 'blog-lab'
+  series: 'azure-iot-operations'
+  expires: expires
+  owner: 'damian'
+  'managed-by': 'bicep'
+}
+var suffix = take(uniqueString(resourceGroup().id), 6)
+var roles = {
+  blobDataContributor: 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
+  blobDataReader: '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1'
+  ehDataSender: '2b629674-e913-4c01-ae53-ef4638d8f975'
+  ehDataReceiver: 'a638d3c7-ab3a-418d-83e6-5f17a39d4fde'
+  egPublisher: 'a12b0b94-b317-4dcd-84a8-502ce99884c6'
+  egSubscriber: '4b0f2fd7-60b4-4eca-896f-4435034f8bf5'
+}
+
+resource aioCloud 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' existing = {
+  name: 'id-iot-lab-aio-cloud'
+}
+
+// --- ADLS Gen2 + Delta (always on: pennies) ---
+resource sa 'Microsoft.Storage/storageAccounts@2025-01-01' existing = {
+  name: 'stiotlabsr${suffix}'
+}
+resource blobSvc 'Microsoft.Storage/storageAccounts/blobServices@2025-01-01' existing = {
+  parent: sa
+  name: 'default'
+}
+resource telemetry 'Microsoft.Storage/storageAccounts/blobServices/containers@2025-01-01' = {
+  parent: blobSvc
+  name: 'telemetry'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+module aioWritesTelemetry 'br/public:avm/ptn/authorization/resource-role-assignment:0.1.2' = {
+  name: 'sinks-aio-blob'
+  params: {
+    name: guid(telemetry.id, 'aio-cloud', roles.blobDataContributor)
+    resourceId: telemetry.id
+    principalId: aioCloud.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: roles.blobDataContributor
+    enableTelemetry: false
+  }
+}
+module operatorReadsTelemetry 'br/public:avm/ptn/authorization/resource-role-assignment:0.1.2' = {
+  name: 'sinks-operator-blob'
+  params: {
+    name: guid(telemetry.id, operatorPrincipalId, roles.blobDataReader)
+    resourceId: telemetry.id
+    principalId: operatorPrincipalId
+    principalType: 'User'
+    roleDefinitionId: roles.blobDataReader
+    enableTelemetry: false
+  }
+}
+
+// The Delta output schema: it describes the message AFTER the transform (Learn: field names and types must
+// match what the transforms produce). Every field nullable: a non-nullable field a mapping doesn't fill drops
+// the whole batch.
+resource sr 'Microsoft.DeviceRegistry/schemaRegistries@2025-10-01' existing = {
+  name: schemaRegistryName
+}
+resource telemetrySchema 'Microsoft.DeviceRegistry/schemaRegistries/schemas@2025-10-01' = {
+  parent: sr
+  name: 'lab-telemetry-delta'
+  properties: {
+    displayName: 'Lab device telemetry (Delta)'
+    description: 'Device telemetry after the edge transform: Fahrenheit added, source topic kept.'
+    format: 'Delta/1.0'
+    schemaType: 'MessageSchema'
+  }
+}
+resource telemetrySchemaV1 'Microsoft.DeviceRegistry/schemaRegistries/schemas/schemaVersions@2025-10-01' = {
+  parent: telemetrySchema
+  name: '1'
+  properties: {
+    description: 'v1'
+    schemaContent: string({
+      '$schema': 'Delta/1.0'
+      type: 'object'
+      properties: {
+        type: 'struct'
+        fields: [
+          { name: 'deviceId', type: 'string', nullable: true, metadata: {} }
+          { name: 'temperatureC', type: 'double', nullable: true, metadata: {} }
+          { name: 'temperatureF', type: 'double', nullable: true, metadata: {} }
+          { name: 'humidity', type: 'double', nullable: true, metadata: {} }
+          { name: 'sourceTopic', type: 'string', nullable: true, metadata: {} }
+        ]
+      }
+    })
+  }
+}
+
+// --- Event Hubs (switch) ---
+module eh 'br/public:avm/res/event-hub/namespace:0.15.3' = if (deployEventHubs) {
+  name: 'sinks-eventhubs'
+  params: {
+    name: 'evhns-iotlab-${suffix}'
+    location: location
+    tags: tags
+    enableTelemetry: false
+    skuName: 'Standard'
+    skuCapacity: 1
+    zoneRedundant: false
+    kafkaEnabled: true
+    disableLocalAuth: true
+    publicNetworkAccess: 'Enabled'
+    minimumTlsVersion: '1.2'
+    authorizationRules: []
+    eventhubs: [
+      {
+        name: 'telemetry'
+        partitionCount: 1
+        messageRetentionInDays: 1
+        authorizationRules: [] // the module otherwise adds a SAS rule; local auth is off anyway
+      }
+    ]
+    roleAssignments: [
+      { principalId: aioCloud.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionIdOrName: roles.ehDataSender }
+      { principalId: aioCloud.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionIdOrName: roles.ehDataReceiver }
+    ]
+  }
+}
+
+// --- Event Grid namespace with the MQTT broker (switch) ---
+module eg 'br/public:avm/res/event-grid/namespace:0.8.0' = if (deployEventGrid) {
+  name: 'sinks-eventgrid'
+  params: {
+    name: 'evgns-iotlab-${suffix}'
+    location: location
+    tags: tags
+    enableTelemetry: false
+    // northeurope has zones: Event Grid refuses a namespace with IsZoneRedundant false there (InvalidRequest).
+    isZoneRedundant: true
+    publicNetworkAccess: 'Enabled'
+    topicSpacesState: 'Enabled'
+    // Learn: at least 3 sessions per authentication name so data flows can scale and reconnect.
+    maximumClientSessionsPerAuthenticationName: 3
+    topicSpaces: [
+      {
+        name: 'lab'
+        topicTemplates: ['lab/#', 'cmd/#']
+      }
+    ]
+    clients: empty(eventGridProbeThumbprint) ? [] : [
+      {
+        name: 'operator-probe'
+        authenticationName: 'operator-probe'
+        clientCertificateAuthenticationValidationSchema: 'ThumbprintMatch'
+        clientCertificateAuthenticationAllowedThumbprints: [eventGridProbeThumbprint]
+        state: 'Enabled'
+      }
+    ]
+    permissionBindings: empty(eventGridProbeThumbprint) ? [] : [
+      { name: 'all-publish', clientGroupName: '$all', topicSpaceName: 'lab', permission: 'Publisher' }
+      { name: 'all-subscribe', clientGroupName: '$all', topicSpaceName: 'lab', permission: 'Subscriber' }
+    ]
+    roleAssignments: [
+      { principalId: aioCloud.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionIdOrName: roles.egPublisher }
+      { principalId: aioCloud.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionIdOrName: roles.egSubscriber }
+    ]
+  }
+}
+
+output storageAccountName string = sa.name
+output schemaRef string = 'aio-sr://${sr.properties.namespace}/${telemetrySchema.name}:${telemetrySchemaV1.name}'
+output eventHubsNamespace string = deployEventHubs ? 'evhns-iotlab-${suffix}' : ''
+output eventGridNamespace string = deployEventGrid ? 'evgns-iotlab-${suffix}' : ''

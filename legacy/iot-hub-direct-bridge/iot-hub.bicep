@@ -1,10 +1,11 @@
+// LEGACY aside (session 4), NOT deployed by CI or scripts/deploy.sh. Kept as evidence for a sidebar: see README.md here.
 // Part 5: an IoT Hub on the FREE tier (F1: one per subscription, 8,000 messages a day, no S-tier features).
 // Module: AVM avm/res/devices/iot-hub 0.4.0 (no IVS module for IoT Hub). Its defaults are kept where they
 // are the secure choice: local (SAS) auth off for the service and for devices and modules, so devices
 // authenticate with X.509 and people and tools with Entra ID (IoT Hub Data Contributor).
 // Changed from the module defaults: public network access ON (the edge reaches the hub over the internet,
 // outbound 8883; F1 has no private endpoints in this lab), telemetry off.
-// Device identities are data-plane objects, not ARM resources: scripts/iot-hub-devices.sh creates them.
+// Device identities are data-plane objects, not ARM resources: setup.sh creates them.
 targetScope = 'resourceGroup'
 
 param location string = resourceGroup().location

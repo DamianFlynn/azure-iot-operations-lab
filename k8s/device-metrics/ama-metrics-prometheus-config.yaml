@@ -1,0 +1,15 @@
+# Custom scrape job for the Azure Monitor managed Prometheus agent (ama-metrics replica set) on the Arc cluster.
+# The agent picks this ConfigMap up by name (kube-system/ama-metrics-prometheus-config) and restarts itself.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ama-metrics-prometheus-config
+  namespace: kube-system
+data:
+  prometheus-config: |-
+    global:
+      scrape_interval: 30s
+    scrape_configs:
+      - job_name: esphome-devices
+        static_configs:
+          - targets: ['telegraf-exporter.lab-home.svc.cluster.local:9273']
