@@ -85,8 +85,16 @@ jobs:
           az deployment sub create --location "$LOCATION" --name "lz-$RUN" --template-file infra/landing-zone/main.bicep --query "$q" -o json
           az deployment group create -g "$RESOURCE_GROUP" --name "lab-$RUN" --template-file infra/lab/main.bicep \
             --parameters vaultAdminPrincipalId="$OPERATOR" sshPublicKey="$SSH_KEY" sshAllowedSourceIp='' deployArcOnboardingIdentity=false --query "$q" -o json
-          az deployment group create -g "$RESOURCE_GROUP" --name "arc-ssh-$RUN" --template-file infra/lab/arc-ssh.bicep \
-            --parameters entraSshAdminPrincipalId="$OPERATOR" --query "$q" -o json
-          az deployment group create -g "$RESOURCE_GROUP" --name "mon-$RUN" --template-file infra/monitoring/main.bicep \
-            --parameters operatorPrincipalId="$OPERATOR" --query "$q" -o json
+          # Arc machine extensions (AADSSHLogin, AzureMonitorLinuxAgent) can only be written while the edge
+          # server is connected: otherwise ARM fails after ~30 min with HCRP400 "The Hybrid Compute machine is
+          # not connected to Azure". what-if does not catch this. The lab VM is deallocated outside sessions.
+          arc=$(az resource show -g "$RESOURCE_GROUP" -n edge01 --resource-type Microsoft.HybridCompute/machines --query properties.status -o tsv 2>/dev/null || echo Missing)
+          if [ "$arc" = "Connected" ]; then
+            az deployment group create -g "$RESOURCE_GROUP" --name "arc-ssh-$RUN" --template-file infra/lab/arc-ssh.bicep \
+              --parameters entraSshAdminPrincipalId="$OPERATOR" --query "$q" -o json
+            az deployment group create -g "$RESOURCE_GROUP" --name "mon-$RUN" --template-file infra/monitoring/main.bicep \
+              --parameters operatorPrincipalId="$OPERATOR" --query "$q" -o json
+          else
+            echo "::warning::Arc machine edge01 is '$arc': skipped arc-ssh and monitoring (they write Arc machine extensions). Re-run with the edge server online."
+          fi
           az deployment group create -g "$RESOURCE_GROUP" --name "aio-deps-$RUN" --template-file infra/aio/main.bicep --query "$q" -o json

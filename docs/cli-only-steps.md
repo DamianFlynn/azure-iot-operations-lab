@@ -70,3 +70,5 @@ because Bicep can't do them today, or can't do them usefully. Learn pages were r
 | 25 | Branch protection on main requiring the `what-if` check | CLI (`gh api`) | GitHub settings | `gh api -X PUT repos/<owner>/<repo>/branches/main/protection --input protection.json` (`required_status_checks.contexts: ["what-if"]`, strict, no force pushes or deletions) |
 
 **Trap:** GitHub issued this repository's OIDC subject with **immutable ids**: `repo:<owner>@<ownerId>/<repo>@<repoId>:ref:refs/heads/main`. A federated credential with the classic `repo:<owner>/<repo>:ref:refs/heads/main` failed with `AADSTS700213: No matching federated identity record found for presented assertion subject …`.
+
+**Trap: Arc extensions need the edge online.** The first main deploy wrote the landing zone and the lab, then failed in `arc-ssh` after about 30 minutes with `HCRP400 – The Hybrid Compute machine is not connected to Azure` (resource `edge01/AADSSHLogin`), because the lab VM was deallocated. What-if passed. The workflow now checks `properties.status` of the Arc machine and skips `arc-ssh` and `monitoring` with a warning when it isn't `Connected`.
