@@ -65,7 +65,14 @@ jobs:
           az deployment group what-if -g "$RESOURCE_GROUP" --template-file infra/monitoring/main.bicep \
             --parameters operatorPrincipalId="$OPERATOR"
           az deployment group what-if -g "$RESOURCE_GROUP" --template-file infra/aio/main.bicep
-          az deployment group what-if -g "$RESOURCE_GROUP" --template-file infra/aio/broker-external.bicep
+          # Broker resources are validated BY the cluster (custom-location preflight): with the edge offline,
+          # what-if fails with "no agent is connected in the target arc resource". Skip it then.
+          k8s=$(az resource show -g "$RESOURCE_GROUP" -n "$CLUSTER" --resource-type Microsoft.Kubernetes/connectedClusters --query properties.connectivityStatus -o tsv 2>/dev/null || echo Missing)
+          if [ "$k8s" = "Connected" ]; then
+            az deployment group what-if -g "$RESOURCE_GROUP" --template-file infra/aio/broker-external.bicep
+          else
+            echo "::warning::Cluster $CLUSTER is '$k8s': skipped the broker-external what-if (needs the edge online)."
+          fi
           issuer=$(az resource show -g "$RESOURCE_GROUP" -n "$CLUSTER" --resource-type Microsoft.Kubernetes/connectedClusters \
             --query properties.oidcIssuerProfile.issuerUrl -o tsv)
           az deployment group what-if -g "$RESOURCE_GROUP" --template-file infra/registry/main.bicep \

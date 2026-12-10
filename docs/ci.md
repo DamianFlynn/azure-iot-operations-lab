@@ -61,3 +61,5 @@ gh variable set LAB_SSH_PUBLIC_KEY --body "$(cat ~/.ssh/iot-lab_ed25519.pub)"
 **Branch protection** on `main` requires the `what-if` check.
 
 **Actions are pinned by commit SHA** (tag in a comment): `actions/checkout` v7.0.1 and `azure/login` v3.1.0, both on the Node.js 24 runtime. v4 and v2 ran on Node.js 20, which GitHub deprecated. Neither major bump changes behaviour for this workflow: checkout v7 only blocks fork checkouts under `pull_request_target`/`workflow_run`, and login v3's only change was the Node upgrade.
+
+**The broker-external layer is checked only while the cluster is connected,** in what-if as well as deploy. Its resources sit on the custom location, and ARM's preflight asks the cluster: with the edge deallocated, what-if fails with `PreflightValidationFailed - Cannot connect to the hybrid connection because no agent is connected in the target arc resource`. Found on the first PR after session 3 (that PR passed only because the VM was up).
