@@ -90,3 +90,9 @@ because Bicep can't do them today, or can't do them usefully. Learn pages were r
 **Trap: msi-acrpull federated credential audience.** The pull identity's federated credential must carry audience `api://AzureCRTokenExchange`, not the usual `api://AzureADTokenExchange`. With the wrong audience the binding never gets a token.
 
 **Trap: Learn contradicts itself on SAT.** *Configure MQTT broker authentication* says in "Authentication flow" that SAT "requires the username `K8S-SAT`". Its SAT section says to use MQTT 5 enhanced authentication (method `K8S-SAT`, data = the token). The lab's client sends **enhanced authentication and no username**, and the broker accepts it.
+
+**what-if noise on the listener layer.** what-if (`Microsoft.IoTOperations` 2026-10-01) predicts two changes to `authn-external` on every run:
+- `x509Settings.additionalValidation: "None"` removed from the X.509 method;
+- `x509Settings.trustedClientCaCert: "client-ca"` added to the **service-account-token** method (an API default; the template doesn't say it).
+
+Neither happens. A redeploy of the same template left the live resource and the cluster's `BrokerAuthentication` unchanged, and the broker frontends weren't restarted. The first deploy of the listener did restart both frontends (a rolling restart), so add listeners outside busy hours on a real site.
