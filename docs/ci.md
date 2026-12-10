@@ -17,8 +17,10 @@ What it doesn't do:
 
 - **`id-iot-lab-github-ci`** in the lab resource group. No client secret exists to leak.
 - **Two federated credentials** (issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`):
-  - `repo:<owner>/<repo>:ref:refs/heads/main`
-  - `repo:<owner>/<repo>:pull_request`
+  - `repo:<owner>@<ownerId>/<repo>@<repoId>:ref:refs/heads/main`
+  - `repo:<owner>@<ownerId>/<repo>@<repoId>:pull_request`
+
+  **The subject format matters.** GitHub issued this repository's tokens with **immutable numeric ids** in the subject, not the classic `repo:<owner>/<repo>:...` form many docs still show. The first run failed with `AADSTS700213: No matching federated identity record found for presented assertion subject 'repo:<owner>@<ownerId>/<repo>@<repoId>:ref:refs/heads/main'`. Pass `githubOwnerId` and `githubRepositoryId` (from `gh api users/<owner> --jq .id` and `gh api repos/<owner>/<repo> --jq .id`). Leave them empty for a repository that still gets classic subjects.
 
   GitHub issues no OIDC token to workflows from forks, so fork PRs only build.
 - **Roles, the least the layers need:**
@@ -33,8 +35,9 @@ What it doesn't do:
   **Not granted:** Owner, User Access Administrator, or `/register/action` (providers are registered once by `scripts/register-providers.sh`).
 
 ```bash
-az deployment sub what-if -l northeurope -f infra/ci/main.bicep -p githubRepository=<owner>/<repo>
-az deployment sub create  -l northeurope -f infra/ci/main.bicep -p githubRepository=<owner>/<repo>
+P="githubRepository=<owner>/<repo> githubOwnerId=$(gh api users/<owner> --jq .id) githubRepositoryId=$(gh api repos/<owner>/<repo> --jq .id)"
+az deployment sub what-if -l northeurope -f infra/ci/main.bicep -p $P
+az deployment sub create  -l northeurope -f infra/ci/main.bicep -p $P
 ```
 
 ## Repository settings

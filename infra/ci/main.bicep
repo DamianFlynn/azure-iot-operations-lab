@@ -1,7 +1,8 @@
 // CI identity for GitHub Actions (OIDC, no secret): a user-assigned managed identity with federated
 // credentials for this repository's main branch and its pull requests, and the least roles the
 // Bicep layers need. Deployed ONCE by a human Owner (it grants roles); CI never deploys this file.
-//   az deployment sub create -l northeurope -f infra/ci/main.bicep -p githubRepository=<owner>/<repo>
+//   az deployment sub create -l northeurope -f infra/ci/main.bicep -p githubRepository=<owner>/<repo> \
+//     githubOwnerId=<id> githubRepositoryId=<id>
 targetScope = 'subscription'
 
 param location string = 'northeurope'
@@ -9,6 +10,10 @@ param resourceGroupName string = 'rg-iot-lab-ne'
 @description('owner/repo of the GitHub repository allowed to sign in.')
 param githubRepository string
 param identityName string = 'id-iot-lab-github-ci'
+@description('GitHub numeric owner id (gh api users/<owner> --jq .id). GitHub now issues OIDC subjects with immutable ids: repo:<owner>@<ownerId>/<repo>@<repoId>:... Leave empty for the classic repo:<owner>/<repo>:... form.')
+param githubOwnerId string = ''
+@description('GitHub numeric repository id (gh api repos/<owner>/<repo> --jq .id).')
+param githubRepositoryId string = ''
 
 // What the subscription-scope landing-zone deployment truly needs:
 //  - run deployments at subscription scope (incl. what-if), read the resource group;
@@ -42,6 +47,8 @@ module identity 'identity.bicep' = {
     location: location
     identityName: identityName
     githubRepository: githubRepository
+    githubOwnerId: githubOwnerId
+    githubRepositoryId: githubRepositoryId
   }
 }
 

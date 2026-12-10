@@ -37,7 +37,8 @@ case "$layer" in
   ci)
     args=(deployment sub --location "$LAB_LOCATION" --name "ci-$stamp"
           --template-file "$root/infra/ci/main.bicep"
-          --parameters githubRepository="${GITHUB_REPOSITORY:?set GITHUB_REPOSITORY=owner/repo}") ;;
+          --parameters githubRepository="${GITHUB_REPOSITORY:?set GITHUB_REPOSITORY=owner/repo}"
+                       githubOwnerId="${GITHUB_OWNER_ID:-}" githubRepositoryId="${GITHUB_REPOSITORY_ID:-}") ;;
   *) echo "usage: $0 landing-zone|lab|arc-ssh|monitoring|aio-deps|ci [--what-if-only]" >&2; exit 2 ;;
 esac
 echo "== what-if $layer ($stamp)"

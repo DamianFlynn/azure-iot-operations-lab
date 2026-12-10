@@ -6,6 +6,13 @@ targetScope = 'resourceGroup'
 param location string
 param identityName string
 param githubRepository string
+param githubOwnerId string = ''
+param githubRepositoryId string = ''
+
+var owner = split(githubRepository, '/')[0]
+var repo = split(githubRepository, '/')[1]
+// Immutable-id subject (what GitHub issued for this repository, 2026-12-10) or the classic one.
+var subjectPrefix = empty(githubOwnerId) ? 'repo:${githubRepository}' : 'repo:${owner}@${githubOwnerId}/${repo}@${githubRepositoryId}'
 
 resource ci 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
   name: identityName
@@ -24,7 +31,7 @@ resource ficMain 'Microsoft.ManagedIdentity/userAssignedIdentities/federatedIden
   name: 'github-main'
   properties: {
     issuer: 'https://token.actions.githubusercontent.com'
-    subject: 'repo:${githubRepository}:ref:refs/heads/main'
+    subject: '${subjectPrefix}:ref:refs/heads/main'
     audiences: ['api://AzureADTokenExchange']
   }
 }
@@ -34,7 +41,7 @@ resource ficPr 'Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdenti
   name: 'github-pull-request'
   properties: {
     issuer: 'https://token.actions.githubusercontent.com'
-    subject: 'repo:${githubRepository}:pull_request'
+    subject: '${subjectPrefix}:pull_request'
     audiences: ['api://AzureADTokenExchange']
   }
   dependsOn: [ficMain] // federated credentials on one identity can't be written concurrently
