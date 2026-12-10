@@ -1,0 +1,54 @@
+# Part 5: a simulated ESP32 running ESPHome, publishing to the house broker with ESPHome's default topics:
+#   esp32-sim/status                     online (retained), offline as the last will
+#   esp32-sim/sensor/temperature/state   every 30 s
+#   esp32-sim/sensor/humidity/state      every 30 s
+#   esp32-sim/switch/relay/command  ->   esp32-sim/switch/relay/state (retained echo, as ESPHome does)
+# Same pinned image as the broker (it carries mosquitto_pub and mosquitto_sub).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: esp32-sim
+  namespace: lab-home
+spec:
+  replicas: 1
+  # A device is never running twice: two pods with client id esp32-sim would take each other's session
+  # over and over (mosquitto_sub reconnects), firing the will each time. Recreate = a reboot.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: esp32-sim}
+  template:
+    metadata:
+      labels: {app: esp32-sim}
+    spec:
+      containers:
+        - name: esp32
+          image: docker.io/library/eclipse-mosquitto@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4 # 2.1.4-alpine
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              N=esp32-sim; H=mosquitto.lab-home.svc.cluster.local
+              # The long-lived connection holds the last will, as the device's own connection does. Birth
+              # ("online") is published only AFTER it is up: published first, a will firing on a takeover
+              # (pod restart, same client id) would overwrite it and leave a stale "offline" retained.
+              mosquitto_sub -h $H -i $N -q 1 -v -t "$N/switch/+/command" \
+                --will-topic $N/status --will-payload offline --will-retain --will-qos 1 |
+              while read -r t m; do
+                sw=$(echo "$t" | cut -d/ -f3)
+                echo "command $t $m"; mosquitto_pub -h $H -i $N-state -t "$N/switch/$sw/state" -m "$m" -r -q 1
+              done &
+              sleep 3
+              until mosquitto_pub -h $H -i $N-birth -t $N/status -m online -r -q 1; do sleep 2; done
+              i=0
+              while true; do
+                i=$((i+1))
+                t=$(awk -v s=$i 'BEGIN{srand(s); printf "%.1f", 20+rand()*3}')
+                h=$(awk -v s=$i 'BEGIN{srand(s+7); printf "%.0f", 40+rand()*15}')
+                mosquitto_pub -h $H -i $N-pub -t $N/sensor/temperature/state -m "$t" -q 1
+                mosquitto_pub -h $H -i $N-pub -t $N/sensor/humidity/state -m "$h" -q 1
+                echo "published $i temperature=$t humidity=$h"
+                sleep 30
+              done

@@ -6,7 +6,8 @@ This is the reference code for the **Azure IoT Operations at the edge** blog ser
 2. K3s on it, Arc-enabled as a Kubernetes cluster.
 3. Azure IoT Operations **Standard** with secure settings.
 4. A broker listener for clients outside the cluster: TLS, X.509 and service-account-token authentication, an authorization policy.
-5. The later parts, as the series goes on.
+5. The house's own MQTT world meets the cloud: a Mosquitto stand-in bridged to that listener and to IoT Hub (F1), with a simulated ESPHome device.
+6. The later parts, as the series goes on.
 
 ### Standard, as built (and what Essentials would change)
 
@@ -51,7 +52,9 @@ The lab is a single node and the parts built so far use no OPC UA connector and 
 | `infra/aio/main.bicep` | Azure IoT Operations dependencies: schema-registry storage, schema registry, Device Registry namespace, two user-assigned identities |
 | `infra/aio/broker-external.bicep` | Part 4: LoadBalancer listener on 8883 with automatic TLS, X.509 + SAT authentication, an allow-only authorization policy |
 | `infra/registry/` | Container registry (Basic, no admin user, no anonymous pull) and the pull identity federated to a cluster service account |
-| `k8s/`, `containers/` | Kubernetes manifests (registry pull binding) and the test image |
+| `infra/iot-hub/` | IoT Hub F1 (local auth off: X.509 devices, Entra for people and tools) |
+| `infra/experiments/` | Experiments kept as evidence, not part of the lab (data flow to IoT Hub: doesn't connect) |
+| `k8s/`, `containers/` | Kubernetes manifests (registry pull binding, the house broker and the simulated ESP32) and the test image |
 | `tools/mqtt5_probe.py` | A standard-library MQTT 5 client for the listener tests (no installs on the operator host) |
 | `infra/ci/` | The GitHub Actions identity: a managed identity with federated credentials, least-privilege roles |
 | `scripts/` | Operator scripts (`deploy.sh <layer>` runs what-if, then create); `scripts/vm/` runs on the VM |
@@ -89,6 +92,10 @@ scripts/aio-deploy.sh                                  # needs kubectl through: 
 scripts/broker-pki.sh                                  # test CA + device certs (kept in ~/iot-lab-work/pki) + ConfigMap
 scripts/deploy.sh broker-external
 scripts/broker-external-test.sh                        # 11 cases from the operator host, through an Arc SSH tunnel
+# part 5 - the house broker, bridged to AIO and to IoT Hub
+scripts/deploy.sh iot-hub
+scripts/home-broker.sh                                 # certs, IoT Hub device identity, Mosquitto, simulated ESP32
+scripts/home-broker-test.sh                            # AIO side, through the Arc tunnel
 # container registry (addendum)
 scripts/deploy.sh registry
 scripts/acr-build.sh containers/hello-edge lab/hello-edge 0.1.0

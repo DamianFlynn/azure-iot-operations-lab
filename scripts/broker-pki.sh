@@ -3,7 +3,7 @@
 # Everything private stays in $PKI (default ~/iot-lab-work/pki), never in the repository.
 #
 #   device CA  "CN = iot-lab device CA"   EC P-256, self-signed, the only CA the listener trusts
-#   sensor-01, sensor-02                  device certificates (clientAuth), issued by the device CA
+#   sensor-01, sensor-02, home-bridge     client certificates (clientAuth), issued by the device CA
 #   rogue CA + rogue-01                   a second CA the broker does NOT trust (negative test)
 #
 # Learn (authentication, updated 2026-09-23): the CA must be PEM; EC and RSA both work but every
@@ -41,6 +41,7 @@ ca device-ca "/CN=iot-lab device CA"
 ca rogue-ca  "/CN=iot-lab device CA"     # same name, different key: the broker must still refuse it
 leaf sensor-01 device-ca
 leaf sensor-02 device-ca
+leaf home-bridge device-ca          # part 5: the Mosquitto bridge (role=bridge by its own subject)
 leaf rogue-01  rogue-ca
 "$OPENSSL" verify -CAfile device-ca.pem sensor-01.pem sensor-02.pem
 ! "$OPENSSL" verify -CAfile device-ca.pem rogue-01.pem >/dev/null 2>&1 || { echo "rogue chain verifies?!" >&2; exit 1; }

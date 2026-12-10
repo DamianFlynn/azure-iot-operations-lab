@@ -102,7 +102,10 @@ def connect(args):
     if args.username:
         flags |= 0x80
         payload += utf8(args.username)
-    body = utf8("MQTT") + bytes([5, flags]) + struct.pack("!H", 30) + varint(len(props)) + props + payload
+    if args.mqtt311:  # protocol level 4: no properties anywhere (IoT Hub's classic MQTT profile)
+        body = utf8("MQTT") + bytes([4, flags]) + struct.pack("!H", 30) + payload
+    else:
+        body = utf8("MQTT") + bytes([5, flags]) + struct.pack("!H", 30) + varint(len(props)) + props + payload
     sock.sendall(packet(0x10, body))
     first, body = read_packet(sock)
     if first >> 4 == 14:  # DISCONNECT instead of CONNACK
@@ -127,6 +130,7 @@ def main():
     p.add_argument("--sat-token-file", help="Kubernetes service account token: MQTT 5 enhanced auth K8S-SAT")
     p.add_argument("--username")
     p.add_argument("--client-id", required=True)
+    p.add_argument("--mqtt311", action="store_true", help="MQTT 3.1.1 instead of 5 (publish only)")
     p.add_argument("--timeout", type=float, default=10)
     sub = p.add_subparsers(dest="action", required=True)
     sub.add_parser("connect")
@@ -149,7 +153,7 @@ def main():
     good = True
     try:
         if args.action == "publish":
-            body = utf8(args.topic) + struct.pack("!H", 1) + varint(0) + args.message.encode()
+            body = utf8(args.topic) + struct.pack("!H", 1) + (b"" if args.mqtt311 else varint(0)) + args.message.encode()
             sock.sendall(packet(0x32, body))  # QoS 1
             first, body = read_packet(sock)
             if first >> 4 == 4:
@@ -162,22 +166,35 @@ def main():
         elif args.action == "subscribe":
             body = struct.pack("!H", 1) + varint(0) + utf8(args.topic) + b"\x01"
             sock.sendall(packet(0x82, body))
-            first, body = read_packet(sock)
+            pending = []  # a broker may deliver retained messages before the SUBACK
+            while True:
+                first, body = read_packet(sock)
+                if first >> 4 == 9:
+                    break
+                if first >> 4 == 3:
+                    pending.append((first, body))
             plen, i = read_varint(body, 2)  # packet id, then the properties length
             codes = list(body[i + plen:])
             print(f"SUBSCRIBE {args.topic} -> SUBACK {', '.join(reason(c) for c in codes)}")
             good = all(c < 0x80 for c in codes)
             if good:
-                deadline, seen = time.time() + args.wait, 0
+                deadline, seen, last_ping = time.time() + args.wait, 0, time.time()
                 sock.settimeout(1)
                 while time.time() < deadline and (not args.count or seen < args.count):
-                    try:
-                        first, body = read_packet(sock)
-                    except socket.timeout:
-                        continue
+                    if time.time() - last_ping > 20:  # keepalive is 30 s: ping, or the broker closes at 45 s
+                        sock.sendall(b"\xc0\x00")
+                        last_ping = time.time()
+                    if pending:
+                        first, body = pending.pop(0)
+                    else:
+                        try:
+                            first, body = read_packet(sock)
+                        except socket.timeout:
+                            continue
                     if first >> 4 != 3:
                         continue
                     qos = (first >> 1) & 3
+                    retained = " (retained)" if first & 1 else ""
                     tlen = struct.unpack("!H", body[:2])[0]
                     topic = body[2:2 + tlen].decode()
                     i = 2 + tlen
@@ -187,7 +204,7 @@ def main():
                         i += 2
                     plen, i = read_varint(body, i)
                     msg = body[i + plen:].decode(errors="replace")
-                    print(f"MESSAGE {topic} {msg}")
+                    print(f"MESSAGE {topic} {msg}{retained}")
                     seen += 1
                     if qos == 1:
                         sock.sendall(packet(0x40, pid))

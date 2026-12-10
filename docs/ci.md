@@ -30,7 +30,7 @@ What it doesn't do:
   | Subscription | custom **IoT lab subscription deployer** (`Microsoft.Resources/deployments/*`, read subscription and resource groups) | Run the subscription-scope landing-zone deployment and its what-if |
   | Subscription | **Cost Management Contributor** | The subscription budget (`Microsoft.Consumption/budgets`) |
   | `rg-iot-lab-ne` | **Contributor** | Everything in the lab, including the tags on the existing resource group |
-  | `rg-iot-lab-ne` | **Role Based Access Control Administrator**, *conditioned* to eight role definitions | The lab templates assign Key Vault Secrets Officer, Azure Connected Machine Onboarding, Virtual Machine Administrator Login, Grafana Admin, Monitoring Data Reader, Monitoring Reader, Storage Blob Data Contributor and AcrPull. The condition lets CI assign or remove those and nothing else. |
+  | `rg-iot-lab-ne` | **Role Based Access Control Administrator**, *conditioned* to nine role definitions | The lab templates assign Key Vault Secrets Officer, Azure Connected Machine Onboarding, Virtual Machine Administrator Login, Grafana Admin, Monitoring Data Reader, Monitoring Reader, Storage Blob Data Contributor, AcrPull and IoT Hub Data Contributor. The condition lets CI assign or remove those and nothing else. |
 
   **Not granted:** Owner, User Access Administrator, or `/register/action` (providers are registered once by `scripts/register-providers.sh`).
 

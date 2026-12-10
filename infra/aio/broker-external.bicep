@@ -61,6 +61,15 @@ resource authn 'Microsoft.IoTOperations/instances/brokers/authentications@2026-1
         x509Settings: {
           trustedClientCaCert: trustedClientCaConfigMap
           authorizationAttributes: {
+            // Part 5: the home broker's bridge. A leaf match wins over the CA match (Learn: matching starts at
+            // the leaf and stops at the first match), so home-bridge gets role=bridge, not role=device.
+            homebridge: {
+              subject: 'CN = home-bridge'
+              attributes: {
+                role: 'bridge'
+                site: site
+              }
+            }
             deviceca: {
               subject: deviceCaSubject
               attributes: {
@@ -110,6 +119,57 @@ resource authz 'Microsoft.IoTOperations/instances/brokers/authorizations@2026-10
             {
               method: 'Subscribe'
               topics: ['lab/{principal.attributes.site}/{principal.username}/commands']
+            }
+          ]
+        }
+        {
+          // Part 5: a home broker bridged in (Mosquitto). It speaks for many home devices, so it gets a subtree:
+          // ESPHome-style state and availability topics out, command topics in. Client id must equal the CN.
+          principals: {
+            attributes: [
+              {
+                role: 'bridge'
+              }
+            ]
+          }
+          brokerResources: [
+            {
+              method: 'Connect'
+              clientIds: ['{principal.username}']
+            }
+            {
+              method: 'Publish'
+              topics: [
+                'lab/{principal.attributes.site}/home/+/+/+/state'
+                'lab/{principal.attributes.site}/home/+/status'
+              ]
+            }
+            {
+              method: 'Subscribe'
+              topics: ['lab/{principal.attributes.site}/home/+/+/+/command']
+            }
+          ]
+        }
+        {
+          // Service accounts annotated aio-broker-auth/role=operator: send commands to home devices, read all.
+          principals: {
+            attributes: [
+              {
+                role: 'operator'
+              }
+            ]
+          }
+          brokerResources: [
+            {
+              method: 'Connect'
+            }
+            {
+              method: 'Publish'
+              topics: ['lab/+/home/+/+/+/command']
+            }
+            {
+              method: 'Subscribe'
+              topics: ['lab/#']
             }
           ]
         }

@@ -35,7 +35,8 @@ jobs:
           az bicep install
           for f in infra/landing-zone/main.bicep infra/lab/main.bicep infra/lab/arc-ssh.bicep \
                    infra/monitoring/main.bicep infra/aio/main.bicep infra/aio/broker-external.bicep \
-                   infra/registry/main.bicep infra/ci/main.bicep; do
+                   infra/registry/main.bicep infra/iot-hub/main.bicep infra/ci/main.bicep \
+                   infra/experiments/dataflow-to-iothub.bicep; do
             echo "::group::$f"; az bicep build --file "$f" --stdout > /dev/null; echo "::endgroup::"
           done
 
@@ -77,6 +78,8 @@ jobs:
             --query properties.oidcIssuerProfile.issuerUrl -o tsv)
           az deployment group what-if -g "$RESOURCE_GROUP" --template-file infra/registry/main.bicep \
             --parameters clusterOidcIssuerUrl="$issuer"
+          az deployment group what-if -g "$RESOURCE_GROUP" --template-file infra/iot-hub/main.bicep \
+            --parameters operatorPrincipalId="$OPERATOR"
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -117,6 +120,8 @@ jobs:
             --query properties.oidcIssuerProfile.issuerUrl -o tsv)
           az deployment group create -g "$RESOURCE_GROUP" --name "reg-$RUN" --template-file infra/registry/main.bicep \
             --parameters clusterOidcIssuerUrl="$issuer" --query "$q" -o json
+          az deployment group create -g "$RESOURCE_GROUP" --name "iothub-$RUN" --template-file infra/iot-hub/main.bicep \
+            --parameters operatorPrincipalId="$OPERATOR" --query "$q" -o json
           # The broker resources are written to the cluster through the custom location: cluster online only.
           # (The trusted-CA ConfigMap from scripts/broker-pki.sh must already be on the cluster.)
           k8s=$(az resource show -g "$RESOURCE_GROUP" -n "$CLUSTER" --resource-type Microsoft.Kubernetes/connectedClusters --query properties.connectivityStatus -o tsv 2>/dev/null || echo Missing)

@@ -49,8 +49,8 @@ var contributor = 'b24988ac-6180-42a0-ab88-20f7382dd24c'
 var rbacAdmin = 'f58310d9-a9f6-439a-9e8d-f62e7b41a168'
 // Roles the lab templates assign: Key Vault Secrets Officer, Azure Connected Machine Onboarding,
 // Virtual Machine Administrator Login, Grafana Admin, Monitoring Data Reader, Monitoring Reader,
-// Storage Blob Data Contributor, AcrPull.
-var assignable = 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7, b64e21ea-ac4e-4cdf-9dc9-5b892992bee7, 1c0163c0-47e6-4577-8991-ea5c82e286e4, 22926164-76b3-42b3-bc55-97df8dab3e41, b0d8363b-8ddd-447d-831f-62ca05bff136, 43d0d8ad-25c7-4714-9337-8ba259a9fe05, ba92f5b4-2d11-453d-a403-e96b0029c9fe, 7f951dda-4ed3-4680-a7ca-43fe172d538d'
+// Storage Blob Data Contributor, AcrPull, IoT Hub Data Contributor.
+var assignable = 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7, b64e21ea-ac4e-4cdf-9dc9-5b892992bee7, 1c0163c0-47e6-4577-8991-ea5c82e286e4, 22926164-76b3-42b3-bc55-97df8dab3e41, b0d8363b-8ddd-447d-831f-62ca05bff136, 43d0d8ad-25c7-4714-9337-8ba259a9fe05, ba92f5b4-2d11-453d-a403-e96b0029c9fe, 7f951dda-4ed3-4680-a7ca-43fe172d538d, 4fc6c259-987e-4a07-842e-c321cc9d413f'
 
 module rgContributor 'br/public:avm/res/authorization/role-assignment/rg-scope:0.1.1' = {
   name: 'ci-rg-contributor'

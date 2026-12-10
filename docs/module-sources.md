@@ -47,6 +47,8 @@ All versions are pinned. Everything is pulled **anonymously**: no registry login
 | aio-deps | Device Registry namespace | hand-written | | Gap |
 | aio-deps | Secrets and cloud-connection identities | AVM `avm/res/managed-identity/user-assigned-identity` | 0.6.0 | |
 | broker-external | Broker authentication, authorization, listener | hand-written (`Microsoft.IoTOperations` 2026-10-01) | | Gap: AVM `iot-operations/instance` is only *Proposed* |
+| iot-hub | IoT Hub (F1) + IoT Hub Data Contributor for the operator | AVM `avm/res/devices/iot-hub` | 0.4.0 | No IVS module. Module defaults kept where secure (local auth, device SAS and module SAS off); public network access set on |
+| experiments | Data flow endpoint + data flow to IoT Hub (evidence only, not deployed by CI) | hand-written | | Same gap as the broker resources |
 | registry | Container registry | AVM `avm/res/container-registry/registry` | 0.13.3 | IVS `ptn/lz/container-registry` 0.3.0 doesn't fit a lab: subscription scope with its own resource group, a forced `CanNotDelete` lock, no outputs, no role-assignment input, and default tags that name a person |
 | registry | Pull identity + federated credential | AVM `user-assigned-identity` | 0.6.0 | |
 | ci | CI identity + two federated credentials | AVM `user-assigned-identity` | 0.6.0 | |

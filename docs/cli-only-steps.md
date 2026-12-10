@@ -96,3 +96,35 @@ because Bicep can't do them today, or can't do them usefully. Learn pages were r
 - `x509Settings.trustedClientCaCert: "client-ca"` added to the **service-account-token** method (an API default; the template doesn't say it).
 
 Neither happens. A redeploy of the same template left the live resource and the cluster's `BrokerAuthentication` unchanged, and the broker frontends weren't restarted. The first deploy of the listener did restart both frontends (a rolling restart), so add listeners outside busy hours on a real site.
+
+## Session 4: the house broker, IoT Hub (part 5, 2026-12-10)
+
+| # | Step | Bicep or CLI | Why | Command (as run) |
+|---|---|---|---|---|
+| 35 | IoT Hub F1 | **Bicep** (`infra/iot-hub`, AVM `devices/iot-hub` 0.4.0) | | `scripts/deploy.sh iot-hub` (8 min 27 s) |
+| 36 | `home-bridge` client certificate (device CA) and the `bridge` role | openssl + **Bicep** (`broker-external`: a leaf attribute and an authorization rule) | | `scripts/broker-pki.sh`, `scripts/deploy.sh broker-external` |
+| 37 | IoT Hub device identity `home-bridge`, X.509 self-signed thumbprint | CLI (`az iot hub device-identity create --auth-type login`) | Device identities are data plane, not ARM. Local auth is off on the hub, so the CLI signs in with Entra ID (IoT Hub Data Contributor from the Bicep) | `scripts/home-broker.sh` |
+| 38 | Bridge secrets, Mosquitto and the simulated ESP32 | kubectl (`k8s/home-broker/`, envsubst) | Kubernetes objects; key material stays off the repo | `scripts/home-broker.sh` |
+| 39 | Prove the AIO side from outside the cluster | Arc SSH tunnel + `tools/mqtt5_probe.py` | | `scripts/home-broker-test.sh` |
+| 40 | Prove the IoT Hub side | CLI | | `az iot hub monitor-events -n <hub> -d home-bridge --properties all`; `az iot device c2d-message send -n <hub> -d home-bridge --auth-type login --data …` |
+
+**Trap: Mosquitto bridge wills.** By default a Mosquitto bridge sets a last will on `$SYS/broker/connection/<id>/state` (`notifications true`).
+- **AIO** refuses it: `will topic authorization denied for 'home-bridge': client 'home-bridge' cannot publish to reserved topic`. The bridge's answer is `Connection Refused: broker unavailable`, which points nowhere near the cause. Fix: `notification_topic` inside the bridge's allowed tree. The lab uses `lab/edge01/home/home-bridge/status`, which doubles as bridge availability.
+- **IoT Hub** closes the connection for the same reason. Fix: `notifications false`.
+
+**Trap: two bridges with the same remote client id** need distinct `local_clientid` values. Otherwise Mosquitto 2.1 refuses to start.
+
+**Trap: IoT Hub topics from a pattern.** A wildcard must fill a whole level, so `devices/<id>/messages/events/src=` plus `+/+/+/state` is refused (`Invalid bridge topic local prefix and pattern combination`). Either:
+- append the topic as extra levels (IoT Hub turns them into a property **name** with an empty value), or
+- write one static line per topic with an encoded `src=` property.
+
+**Trap: a simulated device must never run twice.** A rolling update runs two pods with the same client id. They take each other's session over and fire the will each time, leaving a stale retained `offline`. The simulator uses `strategy: Recreate` and publishes its birth only after the connection holding the will is up.
+
+**Trap: the probe needs PINGREQ for waits over 45 s** (keepalive 30 s × 1.5). It also needs to handle retained messages that arrive before the SUBACK. Both are fixed in `tools/mqtt5_probe.py`.
+
+**Experiment, not kept: an AIO data flow to IoT Hub's MQTT front end** (`infra/experiments/dataflow-to-iothub.bicep`, custom MQTT endpoint, X.509). The data flow never connects: every 5 s `Failed to connect: 'MqttClientFatal(Io(Kind(UnexpectedEof)))'`. With the same certificate, the probe shows three separate reasons:
+- an MQTT 5 CONNECT is closed outright (IoT Hub's classic profile is 3.1.1 only);
+- 3.1.1 without the `<hub>/<device>/?api-version=…` username gets CONNACK 5;
+- a client id other than the device id gets CONNACK 5.
+
+The data flow endpoint has no username field and generates its own client id. Learn lists no IoT Hub endpoint type; the cloud MQTT target it documents is Event Grid.

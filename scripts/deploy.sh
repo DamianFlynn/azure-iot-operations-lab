@@ -38,6 +38,10 @@ case "$layer" in
     # Needs the ConfigMap from scripts/broker-pki.sh first, and the edge online (custom-location writes).
     args=(deployment group --resource-group "$LAB_RG" --name "broker-ext-$stamp"
           --template-file "$root/infra/aio/broker-external.bicep") ;;
+  iot-hub)
+    args=(deployment group --resource-group "$LAB_RG" --name "iothub-$stamp"
+          --template-file "$root/infra/iot-hub/main.bicep"
+          --parameters operatorPrincipalId="$("$AZ" ad signed-in-user show --query id -o tsv)") ;;
   registry)
     issuer=$("$AZ" connectedk8s show -g "$LAB_RG" -n "$LAB_CLUSTER" --query oidcIssuerProfile.issuerUrl -o tsv)
     args=(deployment group --resource-group "$LAB_RG" --name "reg-$stamp"
@@ -48,7 +52,7 @@ case "$layer" in
           --template-file "$root/infra/ci/main.bicep"
           --parameters githubRepository="${GITHUB_REPOSITORY:?set GITHUB_REPOSITORY=owner/repo}"
                        githubOwnerId="${GITHUB_OWNER_ID:-}" githubRepositoryId="${GITHUB_REPOSITORY_ID:-}") ;;
-  *) echo "usage: $0 landing-zone|lab|arc-ssh|monitoring|aio-deps|broker-external|registry|ci [--what-if-only]" >&2; exit 2 ;;
+  *) echo "usage: $0 landing-zone|lab|arc-ssh|monitoring|aio-deps|broker-external|iot-hub|registry|ci [--what-if-only]" >&2; exit 2 ;;
 esac
 echo "== what-if $layer ($stamp)"
 "$AZ" "${args[0]}" "${args[1]}" what-if "${args[@]:2}" 2>&1 | sed -e "s/\x1b\[[0-9;]*m//g" || true
