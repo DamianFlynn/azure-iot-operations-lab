@@ -59,3 +59,5 @@ gh variable set LAB_SSH_PUBLIC_KEY --body "$(cat ~/.ssh/iot-lab_ed25519.pub)"
 ```
 
 **Branch protection** on `main` requires the `what-if` check.
+
+**Actions are pinned by commit SHA** (tag in a comment): `actions/checkout` v7.0.1 and `azure/login` v3.1.0, both on the Node.js 24 runtime. v4 and v2 ran on Node.js 20, which GitHub deprecated. Neither major bump changes behaviour for this workflow: checkout v7 only blocks fork checkouts under `pull_request_target`/`workflow_run`, and login v3's only change was the Node upgrade.
