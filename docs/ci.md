@@ -1,0 +1,58 @@
+# CI: GitHub Actions with OIDC
+
+The workflow `.github/workflows/lab-infra.yml`:
+
+- **every PR and push:** Bicep build and lint;
+- **PRs from this repository, and pushes to main:** what-if for every layer;
+- **main only:** deploy (landing zone, lab, arc-ssh, monitoring, AIO dependencies).
+
+What it doesn't do:
+
+- **The Azure CLI steps** (Arc onboarding, K3s, `az connectedk8s`, `az iot ops init/create`): they need the cluster, or a sign-in on the edge server. See `cli-only-steps.md`.
+- **The Arc onboarding app.** Creating Entra applications from CI needs a tenant-wide Graph permission, so CI deploys with `deployArcOnboardingIdentity=false`.
+
+## Identity: a user-assigned managed identity, not an app registration
+
+`infra/ci/main.bicep` (subscription scope, deployed once by an Owner, never by CI) creates:
+
+- **`id-iot-lab-github-ci`** in the lab resource group. No client secret exists to leak.
+- **Two federated credentials** (issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`):
+  - `repo:<owner>/<repo>:ref:refs/heads/main`
+  - `repo:<owner>/<repo>:pull_request`
+
+  GitHub issues no OIDC token to workflows from forks, so fork PRs only build.
+- **Roles, the least the layers need:**
+
+  | Scope | Role | Why |
+  |---|---|---|
+  | Subscription | custom **IoT lab subscription deployer** (`Microsoft.Resources/deployments/*`, read subscription and resource groups) | Run the subscription-scope landing-zone deployment and its what-if |
+  | Subscription | **Cost Management Contributor** | The subscription budget (`Microsoft.Consumption/budgets`) |
+  | `rg-iot-lab-ne` | **Contributor** | Everything in the lab, including the tags on the existing resource group |
+  | `rg-iot-lab-ne` | **Role Based Access Control Administrator**, *conditioned* to seven role definitions | The lab templates assign Key Vault Secrets Officer, Azure Connected Machine Onboarding, Virtual Machine Administrator Login, Grafana Admin, Monitoring Data Reader, Monitoring Reader and Storage Blob Data Contributor. The condition lets CI assign or remove those and nothing else. |
+
+  **Not granted:** Owner, User Access Administrator, or `/register/action` (providers are registered once by `scripts/register-providers.sh`).
+
+```bash
+az deployment sub what-if -l northeurope -f infra/ci/main.bicep -p githubRepository=<owner>/<repo>
+az deployment sub create  -l northeurope -f infra/ci/main.bicep -p githubRepository=<owner>/<repo>
+```
+
+## Repository settings
+
+**Secrets** (secrets rather than variables, so the values are masked in public logs):
+
+- `AZURE_CLIENT_ID`: the managed identity's client id
+- `AZURE_TENANT_ID`
+- `AZURE_SUBSCRIPTION_ID`
+- `OPERATOR_PRINCIPAL_ID`: the object id of the person who gets Key Vault, Grafana and Entra SSH roles
+
+**Variable:** `LAB_SSH_PUBLIC_KEY` (public key, not secret).
+
+**No other secret is needed:** no client secret, no email address (budget alerts go to the Owner role).
+
+```bash
+gh secret set AZURE_CLIENT_ID --body "<client-id>"        # likewise the other three
+gh variable set LAB_SSH_PUBLIC_KEY --body "$(cat ~/.ssh/iot-lab_ed25519.pub)"
+```
+
+**Branch protection** on `main` requires the `what-if` check.

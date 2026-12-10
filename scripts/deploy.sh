@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# what-if, then deploy, one layer at a time:  deploy.sh landing-zone|lab [--what-if-only]
+# Secrets and personal values come from the environment at run time, never from the repo:
+#   LAB_SSH_SOURCE_IP   public IP allowed to SSH (empty = no inbound rule)
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+assert_lab_subscription
+layer="$1"; mode="${2:-}"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+case "$layer" in
+  landing-zone)
+    args=(deployment sub --location "$LAB_LOCATION" --name "lz-$stamp"
+          --template-file "$root/infra/landing-zone/main.bicep") ;;
+  lab)
+    oid=$("$AZ" ad signed-in-user show --query id -o tsv)
+    args=(deployment group --resource-group "$LAB_RG" --name "lab-$stamp"
+          --template-file "$root/infra/lab/main.bicep"
+          --parameters vaultAdminPrincipalId="$oid"
+                       sshPublicKey="$(cat "$LAB_SSH_KEY.pub")"
+                       sshAllowedSourceIp="${LAB_SSH_SOURCE_IP:-}"
+                       vmSize="${LAB_VM_SIZE:-Standard_D8s_v5}"
+                       attachPublicIp="${LAB_ATTACH_PUBLIC_IP:-true}") ;;
+  arc-ssh)
+    args=(deployment group --resource-group "$LAB_RG" --name "arc-ssh-$stamp"
+          --template-file "$root/infra/lab/arc-ssh.bicep"
+          --parameters arcMachineName="$LAB_ARC_MACHINE"
+                       entraSshAdminPrincipalId="$("$AZ" ad signed-in-user show --query id -o tsv)") ;;
+  monitoring)
+    args=(deployment group --resource-group "$LAB_RG" --name "mon-$stamp"
+          --template-file "$root/infra/monitoring/main.bicep"
+          --parameters arcMachineName="$LAB_ARC_MACHINE"
+                       operatorPrincipalId="$("$AZ" ad signed-in-user show --query id -o tsv)") ;;
+  aio-deps)
+    args=(deployment group --resource-group "$LAB_RG" --name "aio-deps-$stamp"
+          --template-file "$root/infra/aio/main.bicep") ;;
+  ci)
+    args=(deployment sub --location "$LAB_LOCATION" --name "ci-$stamp"
+          --template-file "$root/infra/ci/main.bicep"
+          --parameters githubRepository="${GITHUB_REPOSITORY:?set GITHUB_REPOSITORY=owner/repo}") ;;
+  *) echo "usage: $0 landing-zone|lab|arc-ssh|monitoring|aio-deps|ci [--what-if-only]" >&2; exit 2 ;;
+esac
+echo "== what-if $layer ($stamp)"
+"$AZ" "${args[0]}" "${args[1]}" what-if "${args[@]:2}" 2>&1 | sed -e "s/\x1b\[[0-9;]*m//g" || true
+[ "$mode" = "--what-if-only" ] && exit 0
+echo "== create $layer ($stamp)"
+"$AZ" "${args[0]}" "${args[1]}" create "${args[@]:2}" --query "{state:properties.provisioningState, outputs:properties.outputs, duration:properties.duration}" -o json

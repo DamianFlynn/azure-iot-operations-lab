@@ -1,0 +1,92 @@
+# Lab infrastructure: Bicep build on every PR and push, what-if on PRs and main, deploy on main.
+# Sign-in is OIDC to a user-assigned managed identity (infra/ci): no client secret anywhere.
+# The ids are GitHub *secrets* rather than variables so they are masked in this public repo's logs.
+# Nothing is posted to PR comments: comments are not masked.
+name: lab-infra
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # OIDC token for azure/login
+  contents: read
+
+concurrency:
+  group: lab-infra-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  LOCATION: northeurope
+  RESOURCE_GROUP: rg-iot-lab-ne
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bicep build and lint
+        run: |
+          az bicep install
+          for f in infra/landing-zone/main.bicep infra/lab/main.bicep infra/lab/arc-ssh.bicep \
+                   infra/monitoring/main.bicep infra/aio/main.bicep infra/ci/main.bicep; do
+            echo "::group::$f"; az bicep build --file "$f" --stdout > /dev/null; echo "::endgroup::"
+          done
+
+  what-if:
+    needs: build
+    # Fork PRs get no OIDC token; skip them instead of failing.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: What-if, every layer
+        env:
+          OPERATOR: ${{ secrets.OPERATOR_PRINCIPAL_ID }}
+          SSH_KEY: ${{ vars.LAB_SSH_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          az deployment sub what-if --location "$LOCATION" --template-file infra/landing-zone/main.bicep
+          az deployment group what-if -g "$RESOURCE_GROUP" --template-file infra/lab/main.bicep \
+            --parameters vaultAdminPrincipalId="$OPERATOR" sshPublicKey="$SSH_KEY" sshAllowedSourceIp='' deployArcOnboardingIdentity=false
+          az deployment group what-if -g "$RESOURCE_GROUP" --template-file infra/lab/arc-ssh.bicep \
+            --parameters entraSshAdminPrincipalId="$OPERATOR"
+          az deployment group what-if -g "$RESOURCE_GROUP" --template-file infra/monitoring/main.bicep \
+            --parameters operatorPrincipalId="$OPERATOR"
+          az deployment group what-if -g "$RESOURCE_GROUP" --template-file infra/aio/main.bicep
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: what-if
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy, every layer
+        env:
+          OPERATOR: ${{ secrets.OPERATOR_PRINCIPAL_ID }}
+          SSH_KEY: ${{ vars.LAB_SSH_PUBLIC_KEY }}
+          RUN: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          q='{state:properties.provisioningState, duration:properties.duration}'
+          az deployment sub create --location "$LOCATION" --name "lz-$RUN" --template-file infra/landing-zone/main.bicep --query "$q" -o json
+          az deployment group create -g "$RESOURCE_GROUP" --name "lab-$RUN" --template-file infra/lab/main.bicep \
+            --parameters vaultAdminPrincipalId="$OPERATOR" sshPublicKey="$SSH_KEY" sshAllowedSourceIp='' deployArcOnboardingIdentity=false --query "$q" -o json
+          az deployment group create -g "$RESOURCE_GROUP" --name "arc-ssh-$RUN" --template-file infra/lab/arc-ssh.bicep \
+            --parameters entraSshAdminPrincipalId="$OPERATOR" --query "$q" -o json
+          az deployment group create -g "$RESOURCE_GROUP" --name "mon-$RUN" --template-file infra/monitoring/main.bicep \
+            --parameters operatorPrincipalId="$OPERATOR" --query "$q" -o json
+          az deployment group create -g "$RESOURCE_GROUP" --name "aio-deps-$RUN" --template-file infra/aio/main.bicep --query "$q" -o json

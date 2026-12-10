@@ -1,0 +1,25 @@
+# Local settings and anything with tenant/subscription ids
+lab.env
+*.local.*
+*.local
+# What-if and deployment outputs (they contain resource ids)
+what-if-*.txt
+whatif-*.txt
+*.whatif.txt
+logs/
+# Kubeconfigs and keys
+kubeconfig*
+*.kubeconfig
+kube/
+*.yaml.kube
+id_*
+*_ed25519
+*.pem
+*.key
+*.pfx
+# Bicep build output
+infra/**/*.json
+!bicepconfig.json
+# OS / editor
+.DS_Store
+.vscode/
