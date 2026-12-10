@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# what-if, then deploy, one layer at a time:  deploy.sh landing-zone|lab [--what-if-only]
+# what-if, then deploy, one layer at a time:  deploy.sh <layer> [--what-if-only]  (layers: see usage below)
 # Secrets and personal values come from the environment at run time, never from the repo:
 #   LAB_SSH_SOURCE_IP   public IP allowed to SSH (empty = no inbound rule)
 set -euo pipefail
@@ -29,17 +29,26 @@ case "$layer" in
   monitoring)
     args=(deployment group --resource-group "$LAB_RG" --name "mon-$stamp"
           --template-file "$root/infra/monitoring/main.bicep"
-          --parameters arcMachineName="$LAB_ARC_MACHINE"
+          --parameters arcMachineName="$LAB_ARC_MACHINE" deployManagedGrafana="${LAB_GRAFANA:-false}"
                        operatorPrincipalId="$("$AZ" ad signed-in-user show --query id -o tsv)") ;;
   aio-deps)
     args=(deployment group --resource-group "$LAB_RG" --name "aio-deps-$stamp"
           --template-file "$root/infra/aio/main.bicep") ;;
+  broker-external)
+    # Needs the ConfigMap from scripts/broker-pki.sh first, and the edge online (custom-location writes).
+    args=(deployment group --resource-group "$LAB_RG" --name "broker-ext-$stamp"
+          --template-file "$root/infra/aio/broker-external.bicep") ;;
+  registry)
+    issuer=$("$AZ" connectedk8s show -g "$LAB_RG" -n "$LAB_CLUSTER" --query oidcIssuerProfile.issuerUrl -o tsv)
+    args=(deployment group --resource-group "$LAB_RG" --name "reg-$stamp"
+          --template-file "$root/infra/registry/main.bicep"
+          --parameters clusterOidcIssuerUrl="$issuer") ;;
   ci)
     args=(deployment sub --location "$LAB_LOCATION" --name "ci-$stamp"
           --template-file "$root/infra/ci/main.bicep"
           --parameters githubRepository="${GITHUB_REPOSITORY:?set GITHUB_REPOSITORY=owner/repo}"
                        githubOwnerId="${GITHUB_OWNER_ID:-}" githubRepositoryId="${GITHUB_REPOSITORY_ID:-}") ;;
-  *) echo "usage: $0 landing-zone|lab|arc-ssh|monitoring|aio-deps|ci [--what-if-only]" >&2; exit 2 ;;
+  *) echo "usage: $0 landing-zone|lab|arc-ssh|monitoring|aio-deps|broker-external|registry|ci [--what-if-only]" >&2; exit 2 ;;
 esac
 echo "== what-if $layer ($stamp)"
 "$AZ" "${args[0]}" "${args[1]}" what-if "${args[@]:2}" 2>&1 | sed -e "s/\x1b\[[0-9;]*m//g" || true

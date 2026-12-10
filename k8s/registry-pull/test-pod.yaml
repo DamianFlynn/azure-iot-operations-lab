@@ -1,0 +1,14 @@
+# Apply only after the AcrPullBinding has added its pull secret to the service account:
+# a pod admitted earlier has no pull secret and stays in ImagePullBackOff (scripts/registry-pull.sh waits).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: hello-edge
+  namespace: lab-apps
+spec:
+  serviceAccountName: acr-pull
+  containers:
+    - name: hello-edge
+      image: ${ACR_SERVER}/lab/hello-edge:0.1.0
+      resources:
+        limits: { cpu: 50m, memory: 32Mi }

@@ -85,13 +85,17 @@ resource schemaRegistry 'Microsoft.DeviceRegistry/schemaRegistries@2025-10-01' =
   }
 }
 
-resource srBlobRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(saExisting.id, 'schemas', 'sr-iot-lab-ne', blobDataContributor)
-  scope: schemasContainer
-  properties: {
+// Storage Blob Data Contributor for the registry's identity on the container (AVM resource-scoped
+// role-assignment pattern; the name is kept so the existing assignment is not recreated).
+module srBlobRole 'br/public:avm/ptn/authorization/resource-role-assignment:0.1.2' = {
+  name: 'aio-sr-blob-role'
+  params: {
+    name: guid(saExisting.id, 'schemas', 'sr-iot-lab-ne', blobDataContributor)
+    resourceId: schemasContainer.id
     principalId: schemaRegistry.identity.principalId
     principalType: 'ServicePrincipal'
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributor)
+    enableTelemetry: false
   }
   dependsOn: [sa]
 }

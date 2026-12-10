@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""A tiny MQTT 5 test client using only the Python standard library (no paho, no mosquitto).
+
+It exists so the operator host needs nothing installed to test the external listener, and so the
+test prints the broker's own MQTT 5 reason codes (0x87 = Not authorized, 0x86 = Bad user name or
+password, 0x8C = Bad authentication method) instead of a library's paraphrase.
+
+  mqtt5_probe.py --host 127.0.0.1 --port 18883 --cafile aio-ca.pem --server-name localhost \
+      --cert sensor-01.pem --key sensor-01.key --client-id sensor-01 \
+      publish lab/edge01/sensor-01/telemetry '{"t":21.5}'
+  mqtt5_probe.py ... --sat-token-file token.jwt --client-id reader-1 subscribe 'lab/#' --wait 20
+
+Exit code 0 when every reason code was Success / Granted QoS, 1 otherwise, 2 on a transport error.
+"""
+import argparse
+import socket
+import ssl
+import struct
+import sys
+import time
+
+REASONS = {
+    0x00: "Success", 0x01: "Granted QoS 1", 0x02: "Granted QoS 2", 0x10: "No matching subscribers",
+    0x80: "Unspecified error", 0x84: "Unsupported protocol version", 0x85: "Client identifier not valid",
+    0x86: "Bad user name or password", 0x87: "Not authorized", 0x88: "Server unavailable",
+    0x8C: "Bad authentication method", 0x8F: "Topic filter invalid", 0x90: "Topic name invalid",
+    0x97: "Quota exceeded", 0x99: "Payload format invalid",
+}
+
+
+def reason(code):
+    return f"0x{code:02X} {REASONS.get(code, '?')}"
+
+
+def varint(n):
+    out = bytearray()
+    while True:
+        b, n = n % 128, n // 128
+        out.append(b | (0x80 if n else 0))
+        if not n:
+            return bytes(out)
+
+
+def utf8(s):
+    b = s.encode()
+    return struct.pack("!H", len(b)) + b
+
+
+def packet(first, body):
+    return bytes([first]) + varint(len(body)) + body
+
+
+def read_exact(sock, n):
+    buf = b""
+    while len(buf) < n:
+        chunk = sock.recv(n - len(buf))
+        if not chunk:
+            raise ConnectionError("connection closed by broker")
+        buf += chunk
+    return buf
+
+
+def read_packet(sock):
+    first = read_exact(sock, 1)[0]
+    mult, length = 1, 0
+    while True:
+        b = read_exact(sock, 1)[0]
+        length += (b & 0x7F) * mult
+        mult *= 128
+        if not b & 0x80:
+            break
+    return first, read_exact(sock, length) if length else b""
+
+
+def read_varint(buf, i):
+    mult, val = 1, 0
+    while True:
+        b = buf[i]
+        i += 1
+        val += (b & 0x7F) * mult
+        mult *= 128
+        if not b & 0x80:
+            return val, i
+
+
+def connect(args):
+    ctx = ssl.create_default_context(cafile=args.cafile)
+    if args.cert:
+        ctx.load_cert_chain(args.cert, args.key)
+    raw = socket.create_connection((args.host, args.port), timeout=args.timeout)
+    sock = ctx.wrap_socket(raw, server_hostname=args.server_name or args.host)
+    cert = sock.getpeercert()
+    sans = [v for k, v in cert.get("subjectAltName", ())]
+    print(f"TLS {sock.version()} ok; server SANs {sans}")
+
+    props = b""
+    if args.sat_token_file:
+        token = open(args.sat_token_file, "rb").read().strip()
+        props += b"\x15" + utf8("K8S-SAT") + b"\x16" + struct.pack("!H", len(token)) + token
+    flags = 0x02  # clean start
+    payload = utf8(args.client_id)
+    if args.username:
+        flags |= 0x80
+        payload += utf8(args.username)
+    body = utf8("MQTT") + bytes([5, flags]) + struct.pack("!H", 30) + varint(len(props)) + props + payload
+    sock.sendall(packet(0x10, body))
+    first, body = read_packet(sock)
+    if first >> 4 == 14:  # DISCONNECT instead of CONNACK
+        print(f"CONNECT -> DISCONNECT {reason(body[0]) if body else ''}")
+        return None, False
+    if first >> 4 != 2:
+        print(f"CONNECT -> unexpected packet type {first >> 4}")
+        return None, False
+    code = body[1]
+    print(f"CONNECT as '{args.client_id}' -> CONNACK {reason(code)}")
+    return sock, code == 0
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--host", required=True)
+    p.add_argument("--port", type=int, default=8883)
+    p.add_argument("--server-name", help="name to verify the server certificate against (SNI)")
+    p.add_argument("--cafile", required=True, help="CA that issued the broker's server certificate")
+    p.add_argument("--cert")
+    p.add_argument("--key")
+    p.add_argument("--sat-token-file", help="Kubernetes service account token: MQTT 5 enhanced auth K8S-SAT")
+    p.add_argument("--username")
+    p.add_argument("--client-id", required=True)
+    p.add_argument("--timeout", type=float, default=10)
+    sub = p.add_subparsers(dest="action", required=True)
+    sub.add_parser("connect")
+    pp = sub.add_parser("publish")
+    pp.add_argument("topic")
+    pp.add_argument("message")
+    sp = sub.add_parser("subscribe")
+    sp.add_argument("topic")
+    sp.add_argument("--wait", type=float, default=15, help="seconds to listen")
+    sp.add_argument("--count", type=int, default=0, help="stop after this many messages (0 = wait it out)")
+    args = p.parse_args()
+
+    try:
+        sock, ok = connect(args)
+    except (ssl.SSLError, ConnectionError, OSError) as e:
+        print(f"TRANSPORT {type(e).__name__}: {e}")
+        return 2
+    if not ok:
+        return 1
+    good = True
+    try:
+        if args.action == "publish":
+            body = utf8(args.topic) + struct.pack("!H", 1) + varint(0) + args.message.encode()
+            sock.sendall(packet(0x32, body))  # QoS 1
+            first, body = read_packet(sock)
+            if first >> 4 == 4:
+                code = body[2] if len(body) > 2 else 0
+                print(f"PUBLISH {args.topic} -> PUBACK {reason(code)}")
+                good = code in (0x00, 0x10)
+            else:
+                print(f"PUBLISH -> packet type {first >> 4} {reason(body[0]) if body else ''}")
+                good = False
+        elif args.action == "subscribe":
+            body = struct.pack("!H", 1) + varint(0) + utf8(args.topic) + b"\x01"
+            sock.sendall(packet(0x82, body))
+            first, body = read_packet(sock)
+            plen, i = read_varint(body, 2)  # packet id, then the properties length
+            codes = list(body[i + plen:])
+            print(f"SUBSCRIBE {args.topic} -> SUBACK {', '.join(reason(c) for c in codes)}")
+            good = all(c < 0x80 for c in codes)
+            if good:
+                deadline, seen = time.time() + args.wait, 0
+                sock.settimeout(1)
+                while time.time() < deadline and (not args.count or seen < args.count):
+                    try:
+                        first, body = read_packet(sock)
+                    except socket.timeout:
+                        continue
+                    if first >> 4 != 3:
+                        continue
+                    qos = (first >> 1) & 3
+                    tlen = struct.unpack("!H", body[:2])[0]
+                    topic = body[2:2 + tlen].decode()
+                    i = 2 + tlen
+                    pid = None
+                    if qos:
+                        pid = body[i:i + 2]
+                        i += 2
+                    plen, i = read_varint(body, i)
+                    msg = body[i + plen:].decode(errors="replace")
+                    print(f"MESSAGE {topic} {msg}")
+                    seen += 1
+                    if qos == 1:
+                        sock.sendall(packet(0x40, pid))
+                print(f"received {seen} message(s)")
+        sock.sendall(packet(0xE0, b"\x00"))
+    except (ConnectionError, OSError) as e:
+        print(f"TRANSPORT {type(e).__name__}: {e}")
+        return 2
+    finally:
+        sock.close()
+    return 0 if good else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

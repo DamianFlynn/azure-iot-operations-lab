@@ -1,0 +1,34 @@
+# Pull images from the lab ACR with workload identity, no admin user, no long-lived secret.
+# The acrpull controller (github.com/Azure/msi-acrpull) asks the API server for a token for
+# ServiceAccount lab-apps/acr-pull with audience api://AzureCRTokenExchange, exchanges it with
+# Entra (federated credential on id-iot-lab-acrpull, infra/registry), then exchanges that for a
+# repository-scoped ACR token, writes it into Secret acr-pull-hello-edge and refreshes it before
+# it expires. ${...} values are filled by scripts/registry-pull.sh.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lab-apps
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: acr-pull
+  namespace: lab-apps
+  annotations:
+    azure.workload.identity/client-id: "${PULL_CLIENT_ID}"
+    azure.workload.identity/tenant-id: "${TENANT_ID}"
+---
+apiVersion: acrpull.microsoft.com/v1beta2
+kind: AcrPullBinding
+metadata:
+  name: hello-edge
+  namespace: lab-apps
+spec:
+  acr:
+    environment: PublicCloud
+    server: ${ACR_SERVER}
+    scope: repository:lab/hello-edge:pull
+  auth:
+    workloadIdentity:
+      serviceAccountRef: acr-pull
+  serviceAccountName: acr-pull

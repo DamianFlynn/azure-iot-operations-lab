@@ -35,25 +35,31 @@ resource sshConfig 'Microsoft.HybridConnectivity/endpoints/serviceConfigurations
 
 // Entra ID sign-in over SSH: the AADSSHLoginForLinux extension through the Arc agent
 // (Learn shows `az connectedmachine extension create`; it is a plain ARM child resource).
-resource aadSshLogin 'Microsoft.HybridCompute/machines/extensions@2024-07-10' = if (!empty(entraSshAdminPrincipalId)) {
-  parent: machine
-  name: 'AADSSHLogin'
-  location: location
-  properties: {
+module aadSshLogin 'br/public:avm/res/hybrid-compute/machine/extension:0.2.0' = if (!empty(entraSshAdminPrincipalId)) {
+  name: 'arc-ssh-aadsshlogin'
+  params: {
+    arcMachineName: arcMachineName
+    name: 'AADSSHLogin'
+    location: location
     publisher: 'Microsoft.Azure.ActiveDirectory'
     type: 'AADSSHLoginForLinux'
-    enableAutomaticUpgrade: true
+    typeHandlerVersion: '1.0'
     autoUpgradeMinorVersion: true
+    enableAutomaticUpgrade: true
+    enableTelemetry: false
   }
 }
 
-// Owner/Contributor do NOT grant Entra SSH login; this data-action role does. RG scope, as Learn recommends.
-resource vmAdminLogin 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(entraSshAdminPrincipalId)) {
-  name: guid(resourceGroup().id, entraSshAdminPrincipalId, vmAdminLoginRoleId)
-  properties: {
+// Owner/Contributor do NOT grant Entra SSH login; this data-action role does. RG scope, as Learn
+// recommends. AVM rg-scope module; the name is kept so the existing assignment is not recreated.
+module vmAdminLogin 'br/public:avm/res/authorization/role-assignment/rg-scope:0.1.1' = if (!empty(entraSshAdminPrincipalId)) {
+  name: 'arc-ssh-vm-admin-login'
+  params: {
+    name: guid(resourceGroup().id, entraSshAdminPrincipalId, vmAdminLoginRoleId)
     principalId: entraSshAdminPrincipalId
     principalType: 'User'
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', vmAdminLoginRoleId)
+    roleDefinitionIdOrName: vmAdminLoginRoleId
     description: 'Entra ID SSH to the Arc lab server'
+    enableTelemetry: false
   }
 }

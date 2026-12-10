@@ -54,23 +54,30 @@ module identity 'identity.bicep' = {
 
 var costManagementContributor = '434105ed-43f6-45c7-a02f-909b2ba83430'
 
-resource subDeployerAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(subscription().id, identityName, 'iot-lab-subscription-deployer')
-  properties: {
+// The custom role definition above is hand-written: no AVM role-definition module is published (MCR, 2026-12-10).
+module subDeployerAssignment 'br/public:avm/res/authorization/role-assignment/sub-scope:0.1.1' = {
+  name: 'ci-sub-deployer'
+  params: {
+    name: guid(subscription().id, identityName, 'iot-lab-subscription-deployer')
     principalId: identity.outputs.principalId
     principalType: 'ServicePrincipal'
-    roleDefinitionId: subDeployer.id
+    roleDefinitionIdOrName: subDeployer.id
     description: 'GitHub CI: landing-zone deployment'
+    location: location
+    enableTelemetry: false
   }
 }
 
-resource costAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(subscription().id, identityName, costManagementContributor)
-  properties: {
+module costAssignment 'br/public:avm/res/authorization/role-assignment/sub-scope:0.1.1' = {
+  name: 'ci-sub-cost'
+  params: {
+    name: guid(subscription().id, identityName, costManagementContributor)
     principalId: identity.outputs.principalId
     principalType: 'ServicePrincipal'
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', costManagementContributor)
+    roleDefinitionIdOrName: costManagementContributor
     description: 'GitHub CI: subscription budget'
+    location: location
+    enableTelemetry: false
   }
 }
 

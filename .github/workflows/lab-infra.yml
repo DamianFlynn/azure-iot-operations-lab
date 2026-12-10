@@ -1,4 +1,5 @@
 # Lab infrastructure: Bicep build on every PR and push, what-if on PRs and main, deploy on main.
+# Managed Grafana is never deployed by CI (deployManagedGrafana defaults to false): see scripts/grafana-on.sh.
 # Sign-in is OIDC to a user-assigned managed identity (infra/ci): no client secret anywhere.
 # The ids are GitHub *secrets* rather than variables so they are masked in this public repo's logs.
 # Nothing is posted to PR comments: comments are not masked.
@@ -22,6 +23,7 @@ concurrency:
 env:
   LOCATION: northeurope
   RESOURCE_GROUP: rg-iot-lab-ne
+  CLUSTER: k3s-iot-lab-edge01
 
 jobs:
   build:
@@ -32,7 +34,8 @@ jobs:
         run: |
           az bicep install
           for f in infra/landing-zone/main.bicep infra/lab/main.bicep infra/lab/arc-ssh.bicep \
-                   infra/monitoring/main.bicep infra/aio/main.bicep infra/ci/main.bicep; do
+                   infra/monitoring/main.bicep infra/aio/main.bicep infra/aio/broker-external.bicep \
+                   infra/registry/main.bicep infra/ci/main.bicep; do
             echo "::group::$f"; az bicep build --file "$f" --stdout > /dev/null; echo "::endgroup::"
           done
 
@@ -62,6 +65,11 @@ jobs:
           az deployment group what-if -g "$RESOURCE_GROUP" --template-file infra/monitoring/main.bicep \
             --parameters operatorPrincipalId="$OPERATOR"
           az deployment group what-if -g "$RESOURCE_GROUP" --template-file infra/aio/main.bicep
+          az deployment group what-if -g "$RESOURCE_GROUP" --template-file infra/aio/broker-external.bicep
+          issuer=$(az resource show -g "$RESOURCE_GROUP" -n "$CLUSTER" --resource-type Microsoft.Kubernetes/connectedClusters \
+            --query properties.oidcIssuerProfile.issuerUrl -o tsv)
+          az deployment group what-if -g "$RESOURCE_GROUP" --template-file infra/registry/main.bicep \
+            --parameters clusterOidcIssuerUrl="$issuer"
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -98,3 +106,15 @@ jobs:
             echo "::warning::Arc machine edge01 is '$arc': skipped arc-ssh and monitoring (they write Arc machine extensions). Re-run with the edge server online."
           fi
           az deployment group create -g "$RESOURCE_GROUP" --name "aio-deps-$RUN" --template-file infra/aio/main.bicep --query "$q" -o json
+          issuer=$(az resource show -g "$RESOURCE_GROUP" -n "$CLUSTER" --resource-type Microsoft.Kubernetes/connectedClusters \
+            --query properties.oidcIssuerProfile.issuerUrl -o tsv)
+          az deployment group create -g "$RESOURCE_GROUP" --name "reg-$RUN" --template-file infra/registry/main.bicep \
+            --parameters clusterOidcIssuerUrl="$issuer" --query "$q" -o json
+          # The broker resources are written to the cluster through the custom location: cluster online only.
+          # (The trusted-CA ConfigMap from scripts/broker-pki.sh must already be on the cluster.)
+          k8s=$(az resource show -g "$RESOURCE_GROUP" -n "$CLUSTER" --resource-type Microsoft.Kubernetes/connectedClusters --query properties.connectivityStatus -o tsv 2>/dev/null || echo Missing)
+          if [ "$k8s" = "Connected" ]; then
+            az deployment group create -g "$RESOURCE_GROUP" --name "broker-ext-$RUN" --template-file infra/aio/broker-external.bicep --query "$q" -o json
+          else
+            echo "::warning::Cluster $CLUSTER is '$k8s': skipped broker-external. Re-run with the edge server online."
+          fi

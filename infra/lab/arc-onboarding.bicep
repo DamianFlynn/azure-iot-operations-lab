@@ -1,5 +1,6 @@
 // The Entra application + service principal the Arc agent uses ONCE to onboard the server,
 // and its role assignment: Azure Connected Machine Onboarding on this resource group only.
+// Module sources: the app and SP are Microsoft Graph Bicep extension resources (no AVM/IVS module).
 // Bicep (Microsoft Graph extension) can create the app and the service principal, but not a
 // client secret: passwordCredentials can't be set through the Graph Bicep extension.
 // The secret is made by `az ad app credential reset` (docs/cli-only-steps.md).
@@ -18,13 +19,16 @@ resource sp 'Microsoft.Graph/servicePrincipals@v1.0' = {
   appId: app.appId
 }
 
-resource onboardingRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(resourceGroup().id, appUniqueName, onboardingRoleId)
-  properties: {
+// AVM rg-scope role-assignment module; the name is kept so the existing assignment is not recreated.
+module onboardingRole 'br/public:avm/res/authorization/role-assignment/rg-scope:0.1.1' = {
+  name: 'lab-arc-onboarding-role'
+  params: {
+    name: guid(resourceGroup().id, appUniqueName, onboardingRoleId)
     principalId: sp.id
     principalType: 'ServicePrincipal'
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', onboardingRoleId)
+    roleDefinitionIdOrName: onboardingRoleId
     description: 'Arc server onboarding for the IoT blog lab'
+    enableTelemetry: false
   }
 }
 

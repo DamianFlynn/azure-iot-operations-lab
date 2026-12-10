@@ -5,7 +5,16 @@
   "analyzers": {
     "core": {
       "rules": {
-        "no-hardcoded-env-urls": { "level": "warning" }
+        "no-hardcoded-env-urls": {
+          "level": "warning"
+        }
+      }
+    }
+  },
+  "moduleAliases": {
+    "br": {
+      "ivs": {
+        "registry": "piacbicepregistryacr.azurecr.io"
       }
     }
   }

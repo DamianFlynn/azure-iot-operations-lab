@@ -72,3 +72,21 @@ because Bicep can't do them today, or can't do them usefully. Learn pages were r
 **Trap:** GitHub issued this repository's OIDC subject with **immutable ids**: `repo:<owner>@<ownerId>/<repo>@<repoId>:ref:refs/heads/main`. A federated credential with the classic `repo:<owner>/<repo>:ref:refs/heads/main` failed with `AADSTS700213: No matching federated identity record found for presented assertion subject …`.
 
 **Trap: Arc extensions need the edge online.** The first main deploy wrote the landing zone and the lab, then failed in `arc-ssh` after about 30 minutes with `HCRP400 – The Hybrid Compute machine is not connected to Azure` (resource `edge01/AADSSHLogin`), because the lab VM was deallocated. What-if passed. The workflow now checks `properties.status` of the Arc machine and skips `arc-ssh` and `monitoring` with a warning when it isn't `Connected`.
+
+## Session 3: modules, registry, Grafana switch, external listener (2026-12-10)
+
+| # | Step | Bicep or CLI | Why | Command (as run) |
+|---|---|---|---|---|
+| 26 | Managed Grafana on | **Bicep** (`infra/monitoring`, `deployManagedGrafana=true`) + one PATCH | The IVS Grafana module has no `grafanaIntegrations` input, so the link to the Azure Monitor workspace is a PATCH. Re-run after every monitoring deploy with Grafana on: a PUT without the property drops the link | `scripts/grafana-on.sh` |
+| 27 | Managed Grafana off | CLI | Incremental deployments never delete. Grafana's role assignments go first: their names are deterministic and the next Grafana gets a new identity | `scripts/grafana-off.sh` |
+| 28 | Build the test image in the registry | CLI (`az acr build`) | A build is a registry task run, not a resource. No local Docker needed | `scripts/acr-build.sh containers/hello-edge lab/hello-edge 0.1.0` |
+| 29 | Install msi-acrpull (Azure/msi-acrpull v1.31.4) | helm | A Kubernetes controller. Its chart has an unconditional `PodMonitor`, which fails on a cluster without the Prometheus operator CRDs; the script deletes that template from the local copy | `scripts/registry-pull.sh` |
+| 30 | `AcrPullBinding`, service account and test pod | kubectl (`k8s/registry-pull/`) | Kubernetes objects. **Create the pod after the binding has added the pull secret to the service account**: a pod admitted earlier keeps `ImagePullBackOff` | `scripts/registry-pull.sh` |
+| 31 | Device CA, device and rogue test certificates; ConfigMap `lab-client-ca` | openssl + kubectl | Key material stays off the repo and off Azure. The ConfigMap must exist **before** the listener layer: with it missing, the broker reconciles silently into a listener that doesn't start | `scripts/broker-pki.sh` |
+| 32 | External listener, authentication, authorization | **Bicep** (`infra/aio/broker-external.bicep`) | | `scripts/deploy.sh broker-external` |
+| 33 | Reader service account, its `aio-broker-auth/role=reader` annotation, a one-hour token with audience `lab-external-mqtt` | kubectl | Kubernetes objects; tokens are short-lived by design | `scripts/broker-external-test.sh` |
+| 34 | Test from outside the cluster | Arc SSH tunnel + `tools/mqtt5_probe.py` | No port is opened to the internet. The operator host reaches the node's ServiceLB address through `az ssh arc -L` | `scripts/broker-external-test.sh` (11 cases) |
+
+**Trap: msi-acrpull federated credential audience.** The pull identity's federated credential must carry audience `api://AzureCRTokenExchange`, not the usual `api://AzureADTokenExchange`. With the wrong audience the binding never gets a token.
+
+**Trap: Learn contradicts itself on SAT.** *Configure MQTT broker authentication* says in "Authentication flow" that SAT "requires the username `K8S-SAT`". Its SAT section says to use MQTT 5 enhanced authentication (method `K8S-SAT`, data = the token). The lab's client sends **enhanced authentication and no username**, and the broker accepts it.

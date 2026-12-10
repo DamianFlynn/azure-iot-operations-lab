@@ -4,7 +4,9 @@
 //  - Part 2: Azure Monitor workspace (managed Prometheus) and Azure Managed Grafana, STANDARD tier
 //    (Essential is deprecated: SkuIsNotSupported for new instances, retires 2027-03-31), linked to the workspace. The cluster-side extensions (Prometheus metrics, Container insights) are
 //    `az k8s-extension create` (docs/cli-only-steps.md).
-// No AVM module exists for Microsoft.Monitor/accounts or Microsoft.Dashboard/grafana (MCR, 2026-12-10).
+// Module sources (docs/module-sources.md): Managed Grafana from the public Innofactor Verified
+// Solutions (IVS) registry; AMA extension and RG role assignment from AVM; the Azure Monitor
+// workspace, the DCR association and the AMW-scoped role are hand-written (no AVM/IVS module).
 targetScope = 'resourceGroup'
 
 param location string = resourceGroup().location
@@ -13,8 +15,8 @@ param logAnalyticsWorkspaceName string = 'law-iot-lab-ne'
 @description('Object id of the operator (Grafana Admin).')
 param operatorPrincipalId string
 param expires string = '2027-03-05'
-@description('Managed Grafana runs (and bills, about EUR 0.90/day for Standard X1) around the clock, VM up or not. Set false and delete the resource (incremental mode does not) to stop the charge between screenshot sessions.')
-param deployManagedGrafana bool = true
+@description('Managed Grafana (Standard X1, about EUR 0.90/day around the clock, VM up or not). OFF by default: turn on for a screenshot session, then off + scripts/grafana-off.sh (incremental mode never deletes).')
+param deployManagedGrafana bool = false
 
 var tags = {
   purpose: 'blog-lab'
@@ -38,15 +40,18 @@ resource machine 'Microsoft.HybridCompute/machines@2024-07-10' existing = {
 }
 
 // ---------- Part 1: AMA through Arc ----------
-resource ama 'Microsoft.HybridCompute/machines/extensions@2024-07-10' = {
-  parent: machine
-  name: 'AzureMonitorLinuxAgent'
-  location: location
-  properties: {
+module ama 'br/public:avm/res/hybrid-compute/machine/extension:0.2.0' = {
+  name: 'mon-ama-edge01'
+  params: {
+    arcMachineName: arcMachineName
+    name: 'AzureMonitorLinuxAgent'
+    location: location
     publisher: 'Microsoft.Azure.Monitor'
     type: 'AzureMonitorLinuxAgent'
-    enableAutomaticUpgrade: true
+    typeHandlerVersion: '1.47' // match the installed version (AVM requires one); automatic upgrade still applies
     autoUpgradeMinorVersion: true
+    enableAutomaticUpgrade: true
+    enableTelemetry: false
   }
 }
 
@@ -119,60 +124,61 @@ resource amw 'Microsoft.Monitor/accounts@2025-10-03' = {
   tags: tags
 }
 
-resource grafana 'Microsoft.Dashboard/grafana@2024-10-01' = if (deployManagedGrafana) {
-  name: 'grafana-iotlab-${take(uniqueString(resourceGroup().id), 6)}'
-  location: location
-  tags: tags
-  sku: {
-    name: 'Standard' // cheapest tier that can still be created (Essential: SkuIsNotSupported)
-  }
-  identity: {
-    type: 'SystemAssigned'
-  }
-  properties: {
+var grafanaName = 'grafana-iotlab-${take(uniqueString(resourceGroup().id), 6)}'
+
+// Innofactor Verified Solutions resource module, public registry, anonymous pull (bicepconfig alias 'ivs').
+// IVS 0.2.0 does not expose grafanaIntegrations, so the Azure Monitor workspace link is a CLI step
+// (scripts/grafana-on.sh) - listed as an IVS gap in docs/module-sources.md.
+module grafana 'br/ivs:avm/res/dashboard/grafana:0.2.0' = if (deployManagedGrafana) {
+  name: 'mon-grafana'
+  params: {
+    name: grafanaName
+    location: location
+    tags: tags
+    enableTelemetry: false
+    grafanaSku: 'Standard' // Essential: SkuIsNotSupported for new instances (retires 2027-03-31)
     zoneRedundancy: 'Disabled'
     publicNetworkAccess: 'Enabled'
-    apiKey: 'Disabled'
-    grafanaIntegrations: {
-      azureMonitorWorkspaceIntegrations: [
-        {
-          azureMonitorWorkspaceResourceId: amw.id
-        }
-      ]
+    enableApiKey: false
+    managedIdentities: {
+      systemAssigned: true
     }
+    roleAssignments: [
+      {
+        principalId: operatorPrincipalId
+        principalType: 'User'
+        roleDefinitionIdOrName: roles.grafanaAdmin
+      }
+    ]
   }
 }
 
-resource grafanaAdmin 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (deployManagedGrafana) {
-  name: guid(resourceId('Microsoft.Dashboard/grafana', 'grafana-iotlab-${take(uniqueString(resourceGroup().id), 6)}'), operatorPrincipalId, roles.grafanaAdmin)
-  scope: grafana
-  properties: {
-    principalId: operatorPrincipalId
-    principalType: 'User'
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.grafanaAdmin)
-  }
-}
-
-resource grafanaReadsPrometheus 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (deployManagedGrafana) {
-  name: guid(amw.id, grafana.name, roles.monitoringDataReader)
-  scope: amw
-  properties: {
-    principalId: grafana!.identity.principalId
+// Grafana's identity reads Prometheus data from the AMW (AVM resource-scoped role-assignment pattern).
+module grafanaReadsPrometheus 'br/public:avm/ptn/authorization/resource-role-assignment:0.1.2' = if (deployManagedGrafana) {
+  name: 'mon-grafana-amw-reader'
+  params: {
+    name: guid(amw.id, grafanaName, roles.monitoringDataReader)
+    resourceId: amw.id
+    principalId: grafana!.outputs.systemAssignedMIPrincipalId
     principalType: 'ServicePrincipal'
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.monitoringDataReader)
+    enableTelemetry: false
   }
 }
 
-resource grafanaReadsRg 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (deployManagedGrafana) {
-  name: guid(resourceGroup().id, grafana.name, roles.monitoringReader)
-  properties: {
-    principalId: grafana!.identity.principalId
+// ...and Log Analytics through the resource group (AVM rg-scope role-assignment module).
+module grafanaReadsRg 'br/public:avm/res/authorization/role-assignment/rg-scope:0.1.1' = if (deployManagedGrafana) {
+  name: 'mon-grafana-rg-reader'
+  params: {
+    name: guid(resourceGroup().id, grafanaName, roles.monitoringReader)
+    principalId: grafana!.outputs.systemAssignedMIPrincipalId
     principalType: 'ServicePrincipal'
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.monitoringReader)
+    roleDefinitionIdOrName: roles.monitoringReader
+    enableTelemetry: false
   }
 }
 
 output azureMonitorWorkspaceId string = amw.id
-output grafanaId string = deployManagedGrafana ? grafana.id : ''
-output grafanaEndpoint string = deployManagedGrafana ? grafana!.properties.endpoint : ''
+output grafanaId string = deployManagedGrafana ? grafana!.outputs.resourceId : ''
+output grafanaName string = deployManagedGrafana ? grafanaName : ''
 output dataCollectionRuleId string = dcr.outputs.resourceId

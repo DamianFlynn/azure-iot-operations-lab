@@ -4,8 +4,24 @@ This is the reference code for the **Azure IoT Operations at the edge** blog ser
 
 1. An Ubuntu 24.04 "edge server" made manageable from Azure without opening a port (Azure Arc).
 2. K3s on it, Arc-enabled as a Kubernetes cluster.
-3. Azure IoT Operations (Standard) with secure settings.
-4. The later parts, as the series goes on.
+3. Azure IoT Operations **Standard** with secure settings.
+4. A broker listener for clients outside the cluster: TLS, X.509 and service-account-token authentication, an authorization policy.
+5. The later parts, as the series goes on.
+
+### Standard, as built (and what Essentials would change)
+
+The lab runs the **Standard** SKU (`az iot ops create --sku Standard`, the CLI default; the instance's `sku.name`). Everything in the posts was built and tested on Standard. Essentials has **not** been deployed or tested here. Per Learn [*Azure IoT Operations versions, support, and licensing*](https://learn.microsoft.com/azure/iot-operations/overview-support#supported-skus) (updated 2026-11-21), Essentials differs from Standard as follows:
+
+| | Essentials | Standard |
+|---|---|---|
+| Versions | 1.5.x (2610) and later | all supported versions |
+| Nodes | single-node only | single- and multi-node |
+| Connector for OPC UA | not supported | supported |
+| Operations Experience users | at most 2 | at most 5 |
+| Data flow graphs | at most 2 | fully supported |
+| Akri connectors | supported | supported |
+
+The lab is a single node and the parts built so far use no OPC UA connector and no data flow graph yet, so an Essentials build *should* follow the same steps. That is an inference from the table, not a test. Prices are on the [pricing page](https://azure.microsoft.com/pricing/details/iot-operations/).
 
 > **This is a lab, not a product.** It is sized, secured and priced for one person learning on their own subscription. In particular:
 >
@@ -31,17 +47,22 @@ This is the reference code for the **Azure IoT Operations at the edge** blog ser
 | `infra/lab/main.bicep` | Private VNet, NSG (SSH rule optional), public IP (outbound path), the VM with nightly auto-shutdown, Key Vault (RBAC), Log Analytics (1 GB/day cap) |
 | `infra/lab/arc-onboarding.bicep` | Entra app + service principal (Microsoft Graph Bicep) with *Azure Connected Machine Onboarding* on the resource group only |
 | `infra/lab/arc-ssh.bicep` | SSH over Arc (connectivity endpoint + service configuration), Entra ID SSH login extension and role |
-| `infra/monitoring/` | Azure Monitor agent on the Arc server (as an Arc extension), its data collection rule, an Azure Monitor workspace and Managed Grafana |
-| `infra/aio/` | Azure IoT Operations dependencies: schema-registry storage, schema registry, Device Registry namespace, two user-assigned identities |
+| `infra/monitoring/` | Azure Monitor agent on the Arc server (as an Arc extension), its data collection rule, an Azure Monitor workspace; Managed Grafana behind a switch (`deployManagedGrafana`, off by default: `scripts/grafana-on.sh` / `grafana-off.sh`) |
+| `infra/aio/main.bicep` | Azure IoT Operations dependencies: schema-registry storage, schema registry, Device Registry namespace, two user-assigned identities |
+| `infra/aio/broker-external.bicep` | Part 4: LoadBalancer listener on 8883 with automatic TLS, X.509 + SAT authentication, an allow-only authorization policy |
+| `infra/registry/` | Container registry (Basic, no admin user, no anonymous pull) and the pull identity federated to a cluster service account |
+| `k8s/`, `containers/` | Kubernetes manifests (registry pull binding) and the test image |
+| `tools/mqtt5_probe.py` | A standard-library MQTT 5 client for the listener tests (no installs on the operator host) |
 | `infra/ci/` | The GitHub Actions identity: a managed identity with federated credentials, least-privilege roles |
 | `scripts/` | Operator scripts (`deploy.sh <layer>` runs what-if, then create); `scripts/vm/` runs on the VM |
 | `docs/cli-only-steps.md` | Every step that is not Bicep, and why (Azure CLI or shell, with the evidence) |
+| `docs/module-sources.md` | Where every resource comes from (Innofactor verified-solutions module, Azure Verified Module, or hand-written and why), and the gaps |
 | `docs/ci.md`, `docs/teardown.md` | CI design and teardown |
 
 Pinned versions:
 
-- **AVM modules:** resource-group 0.4.4, consumption/budget 0.3.8, network-security-group 0.5.4, virtual-network 0.10.2, public-ip-address 0.13.0, virtual-machine 0.23.0, key-vault/vault 0.15.0, operational-insights/workspace 0.16.2, insights/data-collection-rule 0.11.0, storage-account 0.33.4, user-assigned-identity 0.6.0.
-- **Other:** Microsoft Graph Bicep extension 1.0.0, K3s channel `v1.36`, Azure IoT Operations 1.5.x (CLI extension `azure-iot-ops` 2.11.2).
+- **Modules:** see `docs/module-sources.md` (every module is pinned and pulled anonymously).
+- **Other:** Microsoft Graph Bicep extension 1.0.0, K3s channel `v1.36`, Azure IoT Operations 1.5.x (1.5.45; CLI extension `azure-iot-ops` 2.11.2), `Microsoft.IoTOperations` API 2026-10-01, msi-acrpull v1.31.4.
 
 ## Order of a full build
 
@@ -64,6 +85,14 @@ scripts/connect-cluster.sh
 # part 3 - Azure IoT Operations (Standard)
 scripts/deploy.sh aio-deps
 scripts/aio-deploy.sh                                  # needs kubectl through: scripts/arcssh.sh -N -L 16443:127.0.0.1:6443
+# part 4 - broker listener for clients outside the cluster
+scripts/broker-pki.sh                                  # test CA + device certs (kept in ~/iot-lab-work/pki) + ConfigMap
+scripts/deploy.sh broker-external
+scripts/broker-external-test.sh                        # 11 cases from the operator host, through an Arc SSH tunnel
+# container registry (addendum)
+scripts/deploy.sh registry
+scripts/acr-build.sh containers/hello-edge lab/hello-edge 0.1.0
+scripts/registry-pull.sh                               # msi-acrpull + AcrPullBinding + test pod
 scripts/cost.sh                                        # at the start and end of every session
 ```
 

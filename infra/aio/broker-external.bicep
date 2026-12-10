@@ -1,0 +1,175 @@
+// Part 4: a broker listener for clients OUTSIDE the cluster (lab session 3).
+// Learn, read 2026-12-10: "Secure MQTT broker communication by using BrokerListener" (updated 2026-09-23),
+// "Configure MQTT broker authentication" (2026-09-23), "Configure MQTT broker authorization" (2026-10-30).
+//
+//  - BrokerAuthentication `authn-external`: X.509 client certificates chained to the lab's device CA
+//    (ConfigMap `lab-client-ca`, created by scripts/broker-pki.sh BEFORE this layer: the broker
+//    reconciles silently into a broken listener if the ConfigMap is missing) and Kubernetes service
+//    account tokens with an audience of their own, so a token minted for the internal listener
+//    (`aio-internal`) is not accepted here.
+//  - BrokerAuthorization `authz-external`: allow-only rules. Devices may connect only with a client id
+//    equal to their certificate CN, publish only their own telemetry topic and subscribe only to their
+//    own command topic. Readers (a service account annotated aio-broker-auth/role=reader) may only
+//    subscribe.
+//  - BrokerListener `lab-external`: service type LoadBalancer, port 8883, TLS from the cert-manager
+//    ClusterIssuer AIO ships (azure-iot-operations-aio-certificate-issuer). On K3s the LoadBalancer is
+//    ServiceLB (klipper): the node's own address, no Azure load balancer and no public IP.
+//
+// The default listener (ClusterIp 18883) is left untouched, as Learn asks.
+targetScope = 'resourceGroup'
+
+param aioInstanceName string = 'aio-iot-lab-ne'
+param customLocationName string = 'cl-iot-lab-edge01'
+@description('Node address on the lab subnet that ServiceLB publishes; goes into the server certificate SANs.')
+param nodeIp string = '10.50.0.4'
+@description('ConfigMap (azure-iot-operations namespace) holding the trusted device CA in PEM. RFC 1123 name.')
+param trustedClientCaConfigMap string = 'lab-client-ca'
+@description('Subject of the device CA as the broker writes it ("CN = ..."). A single RDN avoids any doubt about RDN order.')
+param deviceCaSubject string = 'CN = iot-lab device CA'
+@description('Site attribute given to every certificate issued by the device CA.')
+param site string = 'edge01'
+param port int = 8883
+@description('Audience a service account token must carry to use this listener.')
+param satAudience string = 'lab-external-mqtt'
+
+resource instance 'Microsoft.IoTOperations/instances@2026-10-01' existing = {
+  name: aioInstanceName
+}
+
+resource customLocation 'Microsoft.ExtendedLocation/customLocations@2021-08-31-preview' existing = {
+  name: customLocationName
+}
+
+resource broker 'Microsoft.IoTOperations/instances/brokers@2026-10-01' existing = {
+  parent: instance
+  name: 'default'
+}
+
+var extendedLocation = {
+  name: customLocation.id
+  type: 'CustomLocation'
+}
+
+resource authn 'Microsoft.IoTOperations/instances/brokers/authentications@2026-10-01' = {
+  parent: broker
+  name: 'authn-external'
+  extendedLocation: extendedLocation
+  properties: {
+    authenticationMethods: [
+      {
+        method: 'X509'
+        x509Settings: {
+          trustedClientCaCert: trustedClientCaConfigMap
+          authorizationAttributes: {
+            deviceca: {
+              subject: deviceCaSubject
+              attributes: {
+                role: 'device'
+                site: site
+              }
+            }
+          }
+        }
+      }
+      {
+        method: 'ServiceAccountToken'
+        serviceAccountTokenSettings: {
+          audiences: [satAudience]
+        }
+      }
+    ]
+  }
+}
+
+resource authz 'Microsoft.IoTOperations/instances/brokers/authorizations@2026-10-01' = {
+  parent: broker
+  name: 'authz-external'
+  extendedLocation: extendedLocation
+  properties: {
+    authorizationPolicies: {
+      cache: 'Enabled'
+      rules: [
+        {
+          // X.509 devices: the username is the certificate CN, which the broker verified.
+          principals: {
+            attributes: [
+              {
+                role: 'device'
+              }
+            ]
+          }
+          brokerResources: [
+            {
+              method: 'Connect'
+              clientIds: ['{principal.username}'] // no session takeover: client id must equal the CN
+            }
+            {
+              method: 'Publish'
+              topics: ['lab/{principal.attributes.site}/{principal.username}/telemetry']
+            }
+            {
+              method: 'Subscribe'
+              topics: ['lab/{principal.attributes.site}/{principal.username}/commands']
+            }
+          ]
+        }
+        {
+          // Service accounts annotated aio-broker-auth/role=reader: read-only.
+          principals: {
+            attributes: [
+              {
+                role: 'reader'
+              }
+            ]
+          }
+          brokerResources: [
+            {
+              method: 'Connect'
+            }
+            {
+              method: 'Subscribe'
+              topics: ['lab/#']
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
+
+resource listener 'Microsoft.IoTOperations/instances/brokers/listeners@2026-10-01' = {
+  parent: broker
+  name: 'lab-external'
+  extendedLocation: extendedLocation
+  properties: {
+    serviceType: 'LoadBalancer'
+    ports: [
+      {
+        port: port
+        protocol: 'Mqtt'
+        authenticationRef: authn.name
+        authorizationRef: authz.name
+        tls: {
+          mode: 'Automatic'
+          certManagerCertificateSpec: {
+            issuerRef: {
+              name: 'azure-iot-operations-aio-certificate-issuer'
+              kind: 'ClusterIssuer'
+              group: 'cert-manager.io'
+            }
+            privateKey: {
+              algorithm: 'Ec256'
+              rotationPolicy: 'Always'
+            }
+            san: {
+              dns: ['lab-external', 'lab-external.azure-iot-operations.svc.cluster.local', 'localhost']
+              ip: [nodeIp, '127.0.0.1']
+            }
+          }
+        }
+      }
+    ]
+  }
+}
+
+output listenerName string = listener.name
