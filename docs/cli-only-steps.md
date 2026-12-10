@@ -58,3 +58,15 @@ because Bicep can't do them today, or can't do them usefully. Learn pages were r
 
 - **Managed Grafana `Essential`** fails preflight with `SkuIsNotSupported - The Grafana Workspace sku name 'Essential' is not a supported value. Supported sku values are: Standard`, on both API 2024-10-01 and 2026-09-01. The tier is deprecated for new instances and retires 2027-03-31.
 - **The schema registry rejects a container URL built from a module output** (`SchemaRegistryStorageAccountContainerUrlInvalidFormatError` at preflight). Building it from the account name and `environment().suffixes.storage` works.
+
+## CI identity and repository (2026-12-10)
+
+| # | Step | Bicep or CLI | Why | Command (as run) |
+|---|---|---|---|---|
+| 21 | CI identity: user-assigned managed identity, two federated credentials (main, pull_request), custom subscription role, Cost Management Contributor, Contributor + conditioned RBAC Administrator on the RG | **Bicep** (`infra/ci`), deployed once by an Owner | It grants roles, so CI must not deploy it itself | `GITHUB_REPOSITORY=<owner>/<repo> GITHUB_OWNER_ID=<id> GITHUB_REPOSITORY_ID=<id> scripts/deploy.sh ci` |
+| 22 | Look up the GitHub owner and repository ids for the OIDC subject | CLI (`gh`) | GitHub-side data | `gh api users/<owner> --jq .id`, `gh api repos/<owner>/<repo> --jq .id` |
+| 23 | Create the public repository | CLI (`gh`) | GitHub, not Azure | `gh repo create <owner>/<repo> --public --description … --homepage …` |
+| 24 | Actions secrets (client, tenant, subscription, operator ids) and the SSH public-key variable | CLI (`gh`) | GitHub settings. Values go in on stdin, never on the command line | `printf %s "<value>" \| gh secret set AZURE_CLIENT_ID -R <owner>/<repo>` (likewise the other three); `gh variable set LAB_SSH_PUBLIC_KEY < ~/.ssh/iot-lab_ed25519.pub` |
+| 25 | Branch protection on main requiring the `what-if` check | CLI (`gh api`) | GitHub settings | `gh api -X PUT repos/<owner>/<repo>/branches/main/protection --input protection.json` (`required_status_checks.contexts: ["what-if"]`, strict, no force pushes or deletions) |
+
+**Trap:** GitHub issued this repository's OIDC subject with **immutable ids**: `repo:<owner>@<ownerId>/<repo>@<repoId>:ref:refs/heads/main`. A federated credential with the classic `repo:<owner>/<repo>:ref:refs/heads/main` failed with `AADSTS700213: No matching federated identity record found for presented assertion subject …`.
