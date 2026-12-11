@@ -51,6 +51,10 @@ All versions are pinned. Everything is pulled **anonymously**: no registry login
 | cloud-sinks | Event Grid namespace with MQTT, topic space, test client, bindings (switch) | AVM `avm/res/event-grid/namespace` | 0.8.0 | No IVS module |
 | cloud-sinks | Delta container, schema + version, container role assignments | hand-written container and schema; AVM `ptn/authorization/resource-role-assignment` 0.1.2 | | Schema registry schemas are a gap, like the registry itself |
 | dataflows | Data flow profile, endpoints, flows | hand-written (`Microsoft.IoTOperations` 2026-10-01) | | Same gap as the broker resources |
+| cloud-sinks (session 6) | Container `solar`, schema `lab-solar-delta` v1 + v2, container roles | as the row above | | Parts 7–8: the solar Delta table |
+| dataflows (session 6) | Flow `solar-to-delta` | as the row above | | |
+| broker-external (session 6) | Roles `gateway` (Node-RED publishes) and `metrics` (Telegraf subscribes) | as the broker row | | |
+| (not Bicep) | OpenTelemetry Collector for AIO metrics | Helm chart `open-telemetry/opentelemetry-collector` 0.143.1 with Learn's values | | Learn's manual path; a Kubernetes workload, not an ARM resource |
 | registry | Container registry | AVM `avm/res/container-registry/registry` | 0.13.3 | IVS `ptn/lz/container-registry` 0.3.0 doesn't fit a lab: subscription scope with its own resource group, a forced `CanNotDelete` lock, no outputs, no role-assignment input, and default tags that name a person |
 | registry | Pull identity + federated credential | AVM `user-assigned-identity` | 0.6.0 | |
 | ci | CI identity + two federated credentials | AVM `user-assigned-identity` | 0.6.0 | |

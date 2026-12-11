@@ -1,0 +1,151 @@
+# Part 7/8: Node-RED and the SIMULATED Sungrow logger, both in lab-apps, both pulled from the lab registry by workload
+# identity (msi-acrpull, service account acr-pull from k8s/registry-pull). ${ACR_SERVER} is filled by scripts/node-red.sh.
+#  - Node-RED: our image (official base + Modbus nodes baked in), PVC for /data, flows shipped as code (ConfigMap
+#    nodered-flows, copied into /data at every start: the repo wins over edits made in the editor), admin login from
+#    Secret nodered-admin, X.509 client certificate for the AIO broker from Secret nodered-x509. Editor: ClusterIP
+#    only, reached with kubectl port-forward. No NodePort, no anonymous MQTT.
+#  - sungrow-sim: Modbus TCP on service port 502 (container 5020, non-root).
+apiVersion: acrpull.microsoft.com/v1beta2
+kind: AcrPullBinding
+metadata:
+  name: node-red
+  namespace: lab-apps
+spec:
+  acr:
+    environment: PublicCloud
+    server: ${ACR_SERVER}
+    scope: repository:lab/node-red:pull
+  auth:
+    workloadIdentity:
+      serviceAccountRef: acr-pull
+  serviceAccountName: acr-pull
+---
+apiVersion: acrpull.microsoft.com/v1beta2
+kind: AcrPullBinding
+metadata:
+  name: sungrow-sim
+  namespace: lab-apps
+spec:
+  acr:
+    environment: PublicCloud
+    server: ${ACR_SERVER}
+    scope: repository:lab/sungrow-sim:pull
+  auth:
+    workloadIdentity:
+      serviceAccountRef: acr-pull
+  serviceAccountName: acr-pull
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: node-red-data
+  namespace: lab-apps
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: node-red
+  namespace: lab-apps
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # RWO volume
+  selector:
+    matchLabels: {app: node-red}
+  template:
+    metadata:
+      labels: {app: node-red}
+    spec:
+      serviceAccountName: acr-pull
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      initContainers:
+        - name: flows
+          image: ${ACR_SERVER}/lab/node-red:${NODE_RED_TAG}
+          command: ["sh", "-c", "cp /flows/flows.json /data/flows.json && echo flows copied"]
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: flows, mountPath: /flows}
+      containers:
+        - name: node-red
+          image: ${ACR_SERVER}/lab/node-red:${NODE_RED_TAG}
+          ports:
+            - {name: http, containerPort: 1880}
+          env:
+            - name: NODE_RED_ADMIN_USER
+              valueFrom: {secretKeyRef: {name: nodered-admin, key: user}}
+            - name: NODE_RED_ADMIN_PASSWORD
+              valueFrom: {secretKeyRef: {name: nodered-admin, key: password}}
+            - name: NODE_RED_CREDENTIAL_SECRET
+              valueFrom: {secretKeyRef: {name: nodered-admin, key: credentialSecret}}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          readinessProbe:
+            httpGet: {path: /, port: 1880}
+            initialDelaySeconds: 10
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: certs, mountPath: /certs, readOnly: true}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: node-red-data}
+        - name: flows
+          configMap: {name: nodered-flows}
+        - name: certs
+          secret: {secretName: nodered-x509, defaultMode: 0440}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: node-red
+  namespace: lab-apps
+spec:
+  selector: {app: node-red}
+  ports:
+    - {name: http, port: 1880, targetPort: 1880}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sungrow-sim
+  namespace: lab-apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: sungrow-sim}
+  template:
+    metadata:
+      labels: {app: sungrow-sim}
+    spec:
+      serviceAccountName: acr-pull
+      containers:
+        - name: sim
+          image: ${ACR_SERVER}/lab/sungrow-sim:${SIM_TAG}
+          env:
+            - {name: SIM_PEAK_W, value: "150000"}
+            - {name: SIM_SUNRISE_UTC, value: "8.0"}
+            - {name: SIM_SUNSET_UTC, value: "16.0"}
+          ports:
+            - {name: modbus, containerPort: 5020}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 64Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sungrow-sim
+  namespace: lab-apps
+spec:
+  selector: {app: sungrow-sim}
+  ports:
+    - {name: modbus, port: 502, targetPort: 5020}

@@ -55,20 +55,23 @@ The lab is a single node and the parts built so far use no OPC UA connector and 
 | `infra/registry/` | Container registry (Basic, no admin user, no anonymous pull) and the pull identity federated to a cluster service account |
 | `infra/cloud-sinks/` | The cloud ends of the data flows: Delta container + schema (always), Event Hubs and Event Grid MQTT (switches, off by default) |
 | `infra/aio/dataflows.bicep` | Data flow profile, endpoints (managed identity) and flows, with a transform |
-| `grafana/` | Dashboards as JSON, and rendered panels |
+| `grafana/` | Dashboards as JSON (edge devices, solar), and rendered panels; the AIO health dashboard is Learn's sample, fetched at a pinned commit |
+| `k8s/observability/` | OpenTelemetry Collector values for Azure IoT Operations metrics (Learn's, with a matching chart pin) |
+| `k8s/node-red/`, `nodered/` | Parts 7 and 8: Node-RED and the SIMULATED Sungrow logger; flows as code (`nodered/gen_flows.py`). See `docs/node-red-sungrow.md` |
 | `legacy/iot-hub-direct-bridge/` | Not deployed: the session 4 IoT Hub evidence, kept for a sidebar |
-| `k8s/`, `containers/` | Kubernetes manifests (registry pull binding, the house broker and the simulated ESP32, the device-metrics exporter) and the test image |
+| `k8s/`, `containers/` | Kubernetes manifests (registry pull binding, the house broker and the simulated ESP32, the device-metrics exporter) and the images: test image, Node-RED with its Modbus nodes, the Sungrow simulator |
 | `tools/mqtt5_probe.py` | A standard-library MQTT 5 client for the listener tests (no installs on the operator host) |
 | `infra/ci/` | The GitHub Actions identity: a managed identity with federated credentials, least-privilege roles |
 | `scripts/` | Operator scripts (`deploy.sh <layer>` runs what-if, then create); `scripts/vm/` runs on the VM |
 | `docs/cli-only-steps.md` | Every step that is not Bicep, and why (Azure CLI or shell, with the evidence) |
 | `docs/module-sources.md` | Where every resource comes from (Innofactor verified-solutions module, Azure Verified Module, or hand-written and why), and the gaps |
+| `docs/dataflows.md`, `docs/node-red-sungrow.md` | Data flows; Node-RED and the Sungrow logger (what is simulated, where the code comes from, what changed) |
 | `docs/ci.md`, `docs/teardown.md` | CI design and teardown |
 
 Pinned versions:
 
 - **Modules:** see `docs/module-sources.md` (every module is pinned and pulled anonymously).
-- **Other:** Microsoft Graph Bicep extension 1.0.0, K3s channel `v1.36`, Azure IoT Operations 1.5.x (1.5.45; CLI extension `azure-iot-ops` 2.11.2), `Microsoft.IoTOperations` API 2026-10-01, msi-acrpull v1.31.4.
+- **Other:** Node-RED 4.1.18 (Node 22) with `node-red-contrib-modbus` 5.62.1, OpenTelemetry Collector 0.143.0 (chart 0.143.1), Telegraf 1.40.4, Microsoft Graph Bicep extension 1.0.0, K3s channel `v1.36`, Azure IoT Operations 1.5.x (1.5.45; CLI extension `azure-iot-ops` 2.11.2), `Microsoft.IoTOperations` API 2026-10-01, msi-acrpull v1.31.4.
 
 ## Order of a full build
 
@@ -107,6 +110,13 @@ kubectl apply -f k8s/device-metrics/                   # device metrics -> manag
 scripts/deploy.sh registry
 scripts/acr-build.sh containers/hello-edge lab/hello-edge 0.1.0
 scripts/registry-pull.sh                               # msi-acrpull + AcrPullBinding + test pod
+# part 3 addendum - Azure IoT Operations health metrics (OTel collector, scrape jobs, AIO pointed at the collector)
+scripts/aio-observability.sh
+# parts 7 and 8 - Node-RED and the SIMULATED Sungrow logger
+scripts/deploy.sh broker-external && scripts/deploy.sh cloud-sinks && scripts/deploy.sh dataflows
+scripts/node-red.sh                                    # certs, images, secrets, Node-RED + simulator, Telegraf
+# Grafana for a screenshot session only
+scripts/grafana-on.sh && scripts/grafana-dashboard.sh && scripts/grafana-off.sh
 scripts/cost.sh                                        # at the start and end of every session
 ```
 

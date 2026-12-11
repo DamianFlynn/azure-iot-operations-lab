@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Import grafana/dashboards/*.json into Managed Grafana and render panels to PNG, with an Entra token for the
+# Import grafana/dashboards/*.json and the AIO health dashboard into Managed Grafana and render panels to PNG, with an Entra token for the
 # operator (Grafana Admin from the Bicep). No API key, no service account. The token is never printed.
 #   scripts/grafana-dashboard.sh [out-dir]     (needs Grafana on: scripts/grafana-on.sh)
 set -euo pipefail
@@ -16,9 +16,34 @@ for f in "$root"/grafana/dashboards/*.json; do
   python3 -I -c "import json,sys; print(json.dumps({'dashboard': json.load(open(sys.argv[1])), 'overwrite': True}))" "$f" |
     curl -fsS "${H[@]}" -X POST --data-binary @- "$ep/api/dashboards/db" | python3 -I -c "import json,sys; d=json.load(sys.stdin); print('imported', d.get('uid'), d.get('status'))"
 done
-for p in 1 2; do
-  code=$(curl -sS -o "$out/edge-devices-panel-$p.png" -w "%{http_code}" "${H[@]}" \
-    "$ep/render/d-solo/iotlab-edge-devices?orgId=1&panelId=$p&width=1000&height=400&from=now-30m&to=now&tz=UTC&var-datasource=$ds&var-node=All")
-  echo "render panel $p: HTTP $code, $(wc -c < "$out/edge-devices-panel-$p.png") bytes, $(file -b "$out/edge-devices-panel-$p.png" | cut -c1-40)"
+# Learn's curated AIO health dashboard (Azure-Samples/explore-iot-operations, MIT), pinned to a commit and fetched at
+# import time rather than copied into this repo. Its two datasource inputs are bound to the workspace's datasources.
+AIO_DASH_SHA="${AIO_DASH_SHA:-fd714f05097a3d49ea3036f6c63383778fa35faf}"
+am=$(curl -fsS "${H[@]}" "$ep/api/datasources" | python3 -I -c "import json,sys; print(next((d['uid'] for d in json.load(sys.stdin) if d['type']=='grafana-azure-monitor-datasource'), ''))")
+tmp=$(mktemp -d); curl -fsSL -o "$tmp/aio.json" \
+  "https://raw.githubusercontent.com/Azure-Samples/explore-iot-operations/$AIO_DASH_SHA/samples/observability/grafana-dashboard/aio-observability.json"
+python3 -I -c "
+import json,sys
+d=json.load(open(sys.argv[1]))
+print(json.dumps({'dashboard': d, 'overwrite': True, 'inputs': [
+  {'name': 'DS_PROMETHEUS', 'type': 'datasource', 'pluginId': 'prometheus', 'value': sys.argv[2]},
+  {'name': 'DS_AZURE_MONITOR', 'type': 'datasource', 'pluginId': 'grafana-azure-monitor-datasource', 'value': sys.argv[3]}]}))
+" "$tmp/aio.json" "$ds" "$am" | curl -fsS "${H[@]}" -X POST --data-binary @- "$ep/api/dashboards/import" |
+  python3 -I -c "import json,sys; d=json.load(sys.stdin); print('imported', d.get('uid'), 'aio', d.get('imported'))"
+rm -rf "$tmp"
+render() { # dashboard-uid panel-id file-name [extra query]; the renderer returns an occasional 500, so retry
+  for _ in 1 2 3; do
+    code=$(curl -sS -o "$out/$3.png" -w "%{http_code}" "${H[@]}" \
+      "$ep/render/d-solo/$1?orgId=1&panelId=$2&width=1000&height=400&from=now-${RANGE:-30m}&to=now&tz=UTC&var-datasource=$ds${4:-}")
+    [ "$code" = 200 ] && break; sleep 5
+  done
+  echo "render $3: HTTP $code, $(wc -c < "$out/$3.png") bytes, $(file -b "$out/$3.png" | cut -c1-40)"
+}
+render iotlab-edge-devices 1 edge-devices-temperature "&var-node=All"
+render iotlab-edge-devices 2 edge-devices-humidity "&var-node=All"
+RANGE=1h render iotlab-solar 1 solar-power "&var-inverter=All"
+RANGE=1h render iotlab-solar 2 solar-today "&var-inverter=All"
+for p in 103 110 207; do
+  RANGE=1h render aio-unified-observability $p aio-panel-$p "&var-DS_PROMETHEUS=$ds&var-cluster=$LAB_CLUSTER&var-namespace=azure-iot-operations"
 done
 unset T

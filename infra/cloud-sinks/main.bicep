@@ -118,6 +118,85 @@ resource telemetrySchemaV1 'Microsoft.DeviceRegistry/schemaRegistries/schemas/sc
   }
 }
 
+// --- Part 8: solar telemetry (SIMULATED Sungrow logger via Node-RED) as a second Delta table (always on: pennies) ---
+resource solar 'Microsoft.Storage/storageAccounts/blobServices/containers@2025-01-01' = {
+  parent: blobSvc
+  name: 'solar'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+module aioWritesSolar 'br/public:avm/ptn/authorization/resource-role-assignment:0.1.2' = {
+  name: 'sinks-aio-blob-solar'
+  params: {
+    name: guid(solar.id, 'aio-cloud', roles.blobDataContributor)
+    resourceId: solar.id
+    principalId: aioCloud.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: roles.blobDataContributor
+    enableTelemetry: false
+  }
+}
+module operatorReadsSolar 'br/public:avm/ptn/authorization/resource-role-assignment:0.1.2' = {
+  name: 'sinks-operator-blob-solar'
+  params: {
+    name: guid(solar.id, operatorPrincipalId, roles.blobDataReader)
+    resourceId: solar.id
+    principalId: operatorPrincipalId
+    principalType: 'User'
+    roleDefinitionId: roles.blobDataReader
+    enableTelemetry: false
+  }
+}
+resource solarSchema 'Microsoft.DeviceRegistry/schemaRegistries/schemas@2025-10-01' = {
+  parent: sr
+  name: 'lab-solar-delta'
+  properties: {
+    displayName: 'Lab solar telemetry (Delta)'
+    description: 'Sungrow logger telemetry (SIMULATED in the lab) after the edge transform: kW added, source topic kept.'
+    format: 'Delta/1.0'
+    schemaType: 'MessageSchema'
+  }
+}
+var solarFields = [
+  { name: 'timestamp', type: 'string', nullable: true, metadata: {} }
+  { name: 'site_id', type: 'string', nullable: true, metadata: {} }
+  { name: 'inverter_id', type: 'string', nullable: true, metadata: {} }
+  { name: 'source', type: 'string', nullable: true, metadata: {} }
+  { name: 'current_power_w', type: 'double', nullable: true, metadata: {} }
+  { name: 'current_power_kw', type: 'double', nullable: true, metadata: {} }
+  { name: 'apparent_power_va', type: 'double', nullable: true, metadata: {} }
+  { name: 'daily_generation_kwh', type: 'double', nullable: true, metadata: {} }
+  { name: 'daily_export_kwh', type: 'double', nullable: true, metadata: {} }
+  { name: 'monthly_generation_kwh', type: 'double', nullable: true, metadata: {} }
+  { name: 'annual_generation_kwh', type: 'double', nullable: true, metadata: {} }
+  { name: 'lifetime_generation_kwh', type: 'double', nullable: true, metadata: {} }
+  { name: 'total_export_kwh', type: 'double', nullable: true, metadata: {} }
+  { name: 'device_type_code', type: 'double', nullable: true, metadata: {} }
+  { name: 'protocol_version', type: 'double', nullable: true, metadata: {} }
+  { name: 'sourceTopic', type: 'string', nullable: true, metadata: {} }
+]
+// v2 adds changed_count (how many metrics moved past their threshold in this publish). v1 lacked it, so the `*` map
+// carried a field the Delta writer could not place and every record was refused ("it does not exist by the schema").
+var solarFieldsV2 = concat(solarFields, [
+  { name: 'changed_count', type: 'double', nullable: true, metadata: {} }
+])
+resource solarSchemaV1 'Microsoft.DeviceRegistry/schemaRegistries/schemas/schemaVersions@2025-10-01' = {
+  parent: solarSchema
+  name: '1'
+  properties: {
+    description: 'v1'
+    schemaContent: string({
+      '$schema': 'Delta/1.0'
+      type: 'object'
+      properties: {
+        type: 'struct'
+        fields: solarFields
+      }
+    })
+  }
+}
+
 // --- Event Hubs (switch) ---
 module eh 'br/public:avm/res/event-hub/namespace:0.15.3' = if (deployEventHubs) {
   name: 'sinks-eventhubs'
@@ -193,3 +272,19 @@ output storageAccountName string = sa.name
 output schemaRef string = 'aio-sr://${sr.properties.namespace}/${telemetrySchema.name}:${telemetrySchemaV1.name}'
 output eventHubsNamespace string = deployEventHubs ? 'evhns-iotlab-${suffix}' : ''
 output eventGridNamespace string = deployEventGrid ? 'evgns-iotlab-${suffix}' : ''
+resource solarSchemaV2 'Microsoft.DeviceRegistry/schemaRegistries/schemas/schemaVersions@2025-10-01' = {
+  parent: solarSchema
+  name: '2'
+  dependsOn: [solarSchemaV1]
+  properties: {
+    description: 'v2: adds changed_count'
+    schemaContent: string({
+      '$schema': 'Delta/1.0'
+      type: 'object'
+      properties: {
+        type: 'struct'
+        fields: solarFieldsV2
+      }
+    })
+  }
+}

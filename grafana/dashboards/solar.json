@@ -1,0 +1,51 @@
+{
+  "uid": "iotlab-solar",
+  "title": "Solar (SIMULATED Sungrow logger via Azure IoT Operations lab)",
+  "description": "Series part 8. Modbus TCP simulator (no inverter in the lab) -> Node-RED decode + change detection -> AIO MQTT broker -> Telegraf exporter -> managed Prometheus (Azure Monitor workspace). Values are simulated.",
+  "tags": ["iot-lab", "solar", "simulated"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {"from": "now-1h", "to": "now"},
+  "templating": {
+    "list": [
+      {"name": "datasource", "label": "Prometheus", "type": "datasource", "query": "prometheus", "current": {}},
+      {"name": "inverter", "label": "Inverter", "type": "query", "datasource": {"type": "prometheus", "uid": "${datasource}"},
+       "query": "label_values(sungrow_current_power_w, inverter)", "refresh": 2, "includeAll": true, "multi": true, "current": {"text": "All", "value": "$__all"}}
+    ]
+  },
+  "panels": [
+    {
+      "id": 1, "type": "timeseries", "title": "Power (kW, simulated)",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 9},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "kwatt", "decimals": 1}, "overrides": []},
+      "targets": [
+        {"refId": "A", "expr": "sungrow_current_power_w{inverter=~\"$inverter\"} / 1000", "legendFormat": "{{inverter}} active"},
+        {"refId": "B", "expr": "sungrow_apparent_power_va{inverter=~\"$inverter\"} / 1000", "legendFormat": "{{inverter}} apparent (kVA)"}
+      ]
+    },
+    {
+      "id": 2, "type": "timeseries", "title": "Today: generation and export (kWh, simulated)",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 9},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "kwatth", "decimals": 1}, "overrides": []},
+      "targets": [
+        {"refId": "A", "expr": "sungrow_daily_generation_kwh{inverter=~\"$inverter\"}", "legendFormat": "{{inverter}} generated"},
+        {"refId": "B", "expr": "sungrow_daily_export_kwh{inverter=~\"$inverter\"}", "legendFormat": "{{inverter}} exported"}
+      ]
+    },
+    {
+      "id": 3, "type": "stat", "title": "Counters (kWh, simulated)",
+      "gridPos": {"x": 0, "y": 9, "w": 24, "h": 5},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "kwatth", "decimals": 0}, "overrides": []},
+      "targets": [
+        {"refId": "A", "expr": "sungrow_monthly_generation_kwh{inverter=~\"$inverter\"}", "legendFormat": "month"},
+        {"refId": "B", "expr": "sungrow_annual_generation_kwh{inverter=~\"$inverter\"}", "legendFormat": "year"},
+        {"refId": "C", "expr": "sungrow_lifetime_generation_kwh{inverter=~\"$inverter\"}", "legendFormat": "lifetime"},
+        {"refId": "D", "expr": "sungrow_total_export_kwh{inverter=~\"$inverter\"}", "legendFormat": "exported, total"}
+      ]
+    }
+  ]
+}

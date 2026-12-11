@@ -26,6 +26,25 @@ data:
       [[inputs.mqtt_consumer.topic_parsing]]
         topic = "+/sensor/+/state"
         tags = "node/_/sensor/_"
+    # Part 7/8: solar telemetry from the AIO broker (Node-RED publishes the SIMULATED Sungrow logger), X.509 as
+    # CN=telegraf (role=metrics: subscribe to lab/<site>/solar/# only), server certificate verified.
+    #   sungrow_current_power_w{site="edge01", inverter="sungrow-sim"} 138973
+    [[inputs.mqtt_consumer]]
+      servers = ["ssl://lab-external.azure-iot-operations.svc.cluster.local:8883"]
+      topics = ["lab/edge01/solar/+/telemetry"]  # the metrics role grants lab/<site>/solar/#: a + in the site level is refused
+      client_id = "telegraf"
+      qos = 1
+      persistent_session = false
+      tls_ca = "/certs/ca.pem"
+      tls_cert = "/certs/tls.crt"
+      tls_key = "/certs/tls.key"
+      tls_server_name = "lab-external.azure-iot-operations.svc.cluster.local"
+      data_format = "json"
+      name_override = "sungrow"
+      tagexclude = ["topic"]
+      [[inputs.mqtt_consumer.topic_parsing]]
+        topic = "lab/edge01/solar/+/telemetry"
+        tags = "_/site/_/inverter/_"
     [[outputs.prometheus_client]]
       listen = ":9273"
       metric_version = 2
@@ -56,9 +75,12 @@ spec:
             limits: {memory: 128Mi}
           volumeMounts:
             - {name: conf, mountPath: /etc/telegraf}
+            - {name: certs, mountPath: /certs, readOnly: true}
       volumes:
         - name: conf
           configMap: {name: telegraf-conf}
+        - name: certs
+          secret: {secretName: telegraf-x509} # scripts/node-red.sh
 ---
 apiVersion: v1
 kind: Service

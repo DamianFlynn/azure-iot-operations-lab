@@ -1,0 +1,99 @@
+import json, sys
+
+SITE, INV = "edge01", "sungrow-sim"
+BASE = f"lab/{SITE}/solar/{INV}"
+
+DECODE = r"""// Decode the Sungrow logger block (registers 8000-8109, FC4, unit 247) and publish on change.
+// Register map and word orders: the vendor's public Modbus protocol, as used in the earlier delivery.
+// The device is SIMULATED in this lab (containers/sungrow-sim).
+const r = msg.payload;
+if (!Array.isArray(r) || r.length < 110) { node.warn("short Modbus read: " + (r && r.length)); return null; }
+const at = n => n - 8000;
+const u16 = n => r[at(n)];
+const u32bew = n => r[at(n)] * 65536 + r[at(n) + 1];          // high word first
+const u32lew = n => r[at(n) + 1] * 65536 + r[at(n)];          // LOW word first
+const u64be = n => ((r[at(n)] * 65536 + r[at(n) + 1]) * 65536 + r[at(n) + 2]) * 65536 + r[at(n) + 3];
+const v = {
+    current_power_w: u64be(8070),
+    apparent_power_va: u64be(8106),
+    daily_generation_kwh: u32lew(8074) / 10,
+    daily_export_kwh: u32lew(8090) / 10,
+    monthly_generation_kwh: u64be(8098) / 10,
+    annual_generation_kwh: u64be(8102) / 10,
+    lifetime_generation_kwh: u64be(8078) / 10,
+    total_export_kwh: u32bew(8094) / 10,
+    device_type_code: u16(8000),
+    protocol_version: u32bew(8003)
+};
+// Change detection: relative thresholds per metric (the earlier delivery's table), plus a 5-minute heartbeat.
+const T = { current_power_w: 0.005, apparent_power_va: 0.005, daily_generation_kwh: 0.001, daily_export_kwh: 0.001,
+            monthly_generation_kwh: 0.01, annual_generation_kwh: 0.01, lifetime_generation_kwh: 0.02,
+            total_export_kwh: 0.01, device_type_code: 1, protocol_version: 1 };
+const last = context.get("last") || {};
+const changed = Object.keys(v).filter(k => last[k] === undefined ||
+    (last[k] === 0 ? v[k] !== 0 : Math.abs(v[k] - last[k]) / Math.abs(last[k]) >= T[k]));
+const heartbeat = Date.now() - (context.get("sentAt") || 0) > 300000;
+node.status({ fill: changed.length ? "green" : "grey", shape: "dot",
+              text: `${v.current_power_w} W, ${changed.length} changed` });
+if (!changed.length && !heartbeat) return null;
+context.set("last", v);
+context.set("sentAt", Date.now());
+msg.topic = "__BASE__/telemetry";
+msg.payload = Object.assign({ timestamp: new Date().toISOString(), site_id: "__SITE__", inverter_id: "__INV__",
+                              source: "simulated", changed_count: changed.length }, v);
+return msg;
+""".replace("__BASE__", BASE).replace("__SITE__", SITE).replace("__INV__", INV)
+
+ERR = r"""msg.topic = "__BASE__/status/error";
+msg.payload = { timestamp: new Date().toISOString(), source: (msg.error && msg.error.source && msg.error.source.name) || "",
+                message: (msg.error && msg.error.message) || String(msg.payload) };
+return msg;
+""".replace("__BASE__", BASE)
+
+TAB, MB, BRK, TLS = "a1b2c3d4e5f60001", "a1b2c3d4e5f60002", "a1b2c3d4e5f60003", "a1b2c3d4e5f60004"
+n = lambda i: f"a1b2c3d4e5f6{i:04x}"
+flows = [
+    {"id": TAB, "type": "tab", "label": "Sungrow (simulated)", "disabled": False,
+     "info": "Polls the SIMULATED Sungrow logger over Modbus TCP and publishes decoded telemetry to the Azure IoT Operations broker (X.509)."},
+    {"id": n(16), "type": "comment", "z": TAB, "name": "SIMULATED inverter: see containers/sungrow-sim", "info": "", "x": 230, "y": 40, "wires": []},
+    {"id": n(17), "type": "inject", "z": TAB, "name": "poll every 10 s", "props": [], "repeat": "10", "crontab": "",
+     "once": True, "onceDelay": "5", "topic": "", "x": 150, "y": 100, "wires": [[n(18)]]},
+    {"id": n(18), "type": "change", "z": TAB, "name": "FC4 8000-8109 (address 7999, 110 words)",
+     "rules": [{"t": "set", "p": "payload", "pt": "msg", "to": '{"unitid":247,"fc":4,"address":7999,"quantity":110}', "tot": "json"}],
+     "action": "", "property": "", "from": "", "to": "", "reg": False, "x": 380, "y": 100, "wires": [[n(19)]]},
+    {"id": n(19), "type": "modbus-flex-getter", "z": TAB, "name": "read logger", "showStatusActivities": True,
+     "showErrors": True, "showWarnings": True, "logIOActivities": False, "server": MB, "useIOFile": False, "ioFile": "",
+     "useIOForPayload": False, "emptyMsgOnFail": False, "keepMsgProperties": False, "delayOnStart": False,
+     "startDelayTime": "", "x": 620, "y": 100, "wires": [[n(20)], []]},
+    {"id": n(20), "type": "function", "z": TAB, "name": "decode + change detection", "func": DECODE, "outputs": 1,
+     "timeout": 0, "noerr": 0, "initialize": "", "finalize": "", "libs": [], "x": 830, "y": 100, "wires": [[n(21)]]},
+    {"id": n(21), "type": "mqtt out", "z": TAB, "name": "telemetry -> AIO broker", "topic": "", "qos": "1", "retain": "false",
+     "respTopic": "", "contentType": "application/json", "userProps": "", "correl": "", "expiry": "", "broker": BRK,
+     "x": 1070, "y": 100, "wires": []},
+    {"id": n(22), "type": "catch", "z": TAB, "name": "errors", "scope": None, "uncaught": False, "x": 140, "y": 180, "wires": [[n(23)]]},
+    {"id": n(23), "type": "function", "z": TAB, "name": "format error", "func": ERR, "outputs": 1, "timeout": 0, "noerr": 0,
+     "initialize": "", "finalize": "", "libs": [], "x": 330, "y": 180, "wires": [[n(24)]]},
+    {"id": n(24), "type": "mqtt out", "z": TAB, "name": "error -> AIO broker", "topic": "", "qos": "1", "retain": "true",
+     "respTopic": "", "contentType": "application/json", "userProps": "", "correl": "", "expiry": "", "broker": BRK,
+     "x": 540, "y": 180, "wires": []},
+    {"id": MB, "type": "modbus-client", "name": "sungrow logger (simulated)", "clienttype": "tcp", "bufferCommands": True,
+     "stateLogEnabled": False, "queueLogEnabled": False, "failureLogEnabled": True,
+     "tcpHost": "sungrow-sim.lab-apps.svc.cluster.local", "tcpPort": "502", "tcpType": "DEFAULT", "serialPort": "",
+     "serialType": "RTU-BUFFERD", "serialBaudrate": "9600", "serialDatabits": "8", "serialStopbits": "1",
+     "serialParity": "none", "serialConnectionDelay": "100", "serialAsciiResponseStartDelimiter": "0x3A",
+     "unit_id": "247", "commandDelay": "1", "clientTimeout": "3000", "reconnectOnTimeout": True,
+     "reconnectTimeout": "2000", "parallelUnitIdsAllowed": True, "showErrors": False, "showWarnings": True,
+     "showLogs": True},
+    {"id": BRK, "type": "mqtt-broker", "name": "AIO broker (lab-external, X.509)",
+     "broker": "lab-external.azure-iot-operations.svc.cluster.local", "port": "8883", "tls": TLS, "clientid": "nodered",
+     "autoConnect": True, "usetls": True, "protocolVersion": "5", "keepalive": "60", "cleansession": True,
+     "autoUnsubscribe": True, "birthTopic": f"{BASE}/status", "birthQos": "1", "birthRetain": "true",
+     "birthPayload": "online", "birthMsg": {}, "closeTopic": f"{BASE}/status", "closeQos": "1", "closeRetain": "true",
+     "closePayload": "offline", "closeMsg": {}, "willTopic": f"{BASE}/status", "willQos": "1", "willRetain": "true",
+     "willPayload": "offline", "willMsg": {}, "userProps": "", "sessionExpiry": ""},
+    {"id": TLS, "type": "tls-config", "name": "lab device CA client cert, server verified",
+     "cert": "/certs/tls.crt", "key": "/certs/tls.key", "ca": "/certs/ca.pem", "certname": "", "keyname": "", "caname": "",
+     "servername": "lab-external.azure-iot-operations.svc.cluster.local", "verifyservercert": True, "alpnprotocol": ""},
+]
+json.dump(flows, open(sys.argv[1], "w"), indent=2)
+print("wrote", len(flows), "nodes")

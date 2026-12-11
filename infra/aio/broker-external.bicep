@@ -70,6 +70,22 @@ resource authn 'Microsoft.IoTOperations/instances/brokers/authentications@2026-1
                 site: site
               }
             }
+            // Part 7/8: Node-RED, the site gateway that polls the (simulated) inverter over Modbus and publishes it.
+            nodered: {
+              subject: 'CN = nodered'
+              attributes: {
+                role: 'gateway'
+                site: site
+              }
+            }
+            // Part 7/8: the Telegraf exporter that turns solar telemetry into Prometheus metrics (subscribe only).
+            telegraf: {
+              subject: 'CN = telegraf'
+              attributes: {
+                role: 'metrics'
+                site: site
+              }
+            }
             deviceca: {
               subject: deviceCaSubject
               attributes: {
@@ -170,6 +186,46 @@ resource authz 'Microsoft.IoTOperations/instances/brokers/authorizations@2026-10
             {
               method: 'Subscribe'
               topics: ['lab/#']
+            }
+          ]
+        }
+        {
+          // Part 7/8: the gateway (Node-RED) publishes only under its site's solar tree; client id = CN.
+          principals: {
+            attributes: [
+              {
+                role: 'gateway'
+              }
+            ]
+          }
+          brokerResources: [
+            {
+              method: 'Connect'
+              clientIds: ['{principal.username}']
+            }
+            {
+              method: 'Publish'
+              topics: ['lab/{principal.attributes.site}/solar/#']
+            }
+          ]
+        }
+        {
+          // Part 7/8: the metrics exporter (Telegraf) only subscribes to the solar tree; client id = CN.
+          principals: {
+            attributes: [
+              {
+                role: 'metrics'
+              }
+            ]
+          }
+          brokerResources: [
+            {
+              method: 'Connect'
+              clientIds: ['{principal.username}']
+            }
+            {
+              method: 'Subscribe'
+              topics: ['lab/{principal.attributes.site}/solar/#']
             }
           ]
         }

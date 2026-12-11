@@ -42,6 +42,8 @@ ca rogue-ca  "/CN=iot-lab device CA"     # same name, different key: the broker 
 leaf sensor-01 device-ca
 leaf sensor-02 device-ca
 leaf home-bridge device-ca          # part 5: the Mosquitto bridge (role=bridge by its own subject)
+leaf nodered device-ca              # part 7/8: Node-RED gateway (role=gateway)
+leaf telegraf device-ca             # part 7/8: metrics exporter (role=metrics)
 leaf rogue-01  rogue-ca
 "$OPENSSL" verify -CAfile device-ca.pem sensor-01.pem sensor-02.pem
 ! "$OPENSSL" verify -CAfile device-ca.pem rogue-01.pem >/dev/null 2>&1 || { echo "rogue chain verifies?!" >&2; exit 1; }

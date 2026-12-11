@@ -150,3 +150,26 @@ The data flow endpoint has no username field and generates its own client id. Le
 **Trap: a map entry moves its input** (see docs/dataflows.md).
 
 **Trap: the lab's nightly auto-shutdown (19:00, GMT Standard Time) deallocates the VM mid-session.** The Arc SSH tunnels die with `404 There are no listeners connected for the endpoint`, while Arc still reports `Connected` for a while.
+
+## Session 6: AIO health metrics, Node-RED and the SIMULATED Sungrow logger (2026-12-11)
+
+| # | Step | Bicep or CLI | Why | Command (as run) |
+|---|---|---|---|---|
+| 48 | Roles gateway + metrics on the external listener | **Bicep** (`infra/aio/broker-external.bicep`) | | `scripts/deploy.sh broker-external` |
+| 49 | Solar container, schema v1 + v2 | **Bicep** (`infra/cloud-sinks`) | | `scripts/deploy.sh cloud-sinks` |
+| 50 | Flow `solar-to-delta` | **Bicep** (`infra/aio/dataflows.bicep`) | | `scripts/deploy.sh dataflows` |
+| 51 | Node-RED + simulator images | ACR Tasks (`az acr build`) | Builds in Azure; no Docker on the operator host | `scripts/acr-build.sh` (called by `scripts/node-red.sh`) |
+| 52 | Client certs `nodered`, `telegraf`; secrets, flows ConfigMap, Node-RED + simulator, Telegraf | openssl + kubectl | Key material and Kubernetes objects stay off ARM | `scripts/node-red.sh` |
+| 53 | OpenTelemetry Collector | Helm | A Kubernetes workload; Learn's manual path | `scripts/aio-observability.sh` |
+| 54 | Scrape jobs `otel` + `aio-annotated-pod-metrics` | kubectl | ama-metrics reads the ConfigMap by name | `scripts/aio-observability.sh` |
+| 55 | Point AIO at the collector | `az iot ops upgrade --ops-config …` | The instance's extension settings, not exposed as an ARM property | `scripts/aio-observability.sh` |
+| 56 | Solar + AIO health dashboards, panel renders | Grafana HTTP API with an Entra token | Grafana content isn't ARM | `scripts/grafana-dashboard.sh` (Grafana on) |
+
+**Trap: the OpenTelemetry Collector chart must match the image.** Learn's values pin image 0.143.0; chart 0.184.3
+renders `service.telemetry.resource` in a newer shape and the collector crash-loops with `'service.telemetry.resource[attributes]' expected type 'string'`.
+Chart 0.143.1 (appVersion 0.143.0) works.
+
+**Observed: after `az iot ops upgrade --ops-config`, the extension still shows `observability.metrics.enabled: False`**,
+yet AIO pushes metrics to the collector (626 series within two minutes, `otel` job up in the workspace).
+
+Node-RED and Delta traps: `docs/node-red-sungrow.md`.

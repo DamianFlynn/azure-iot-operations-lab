@@ -21,6 +21,8 @@ param enableEventHubs bool = false
 param enableEventGrid bool = false
 @description('aio-sr://<namespace>/<schema>:<version> from the cloud-sinks layer output.')
 param deltaSchemaRef string = 'aio-sr://iotlabne-sr/lab-telemetry-delta:1'
+@description('Delta schema for the solar table (cloud-sinks layer).')
+param solarSchemaRef string = 'aio-sr://iotlabne-sr/lab-solar-delta:2'
 
 var suffix = take(uniqueString(resourceGroup().id), 6)
 var source = 'lab/+/+/telemetry'
@@ -148,6 +150,35 @@ resource toDelta 'Microsoft.IoTOperations/instances/dataflowProfiles/dataflows@2
         })
       }
       { operationType: 'Destination', destinationSettings: { endpointRef: adls.name, dataDestination: 'telemetry' } }
+    ]
+  }
+}
+
+// Part 8: solar telemetry from Node-RED (SIMULATED Sungrow logger) -> Delta table in container `solar`.
+// Transform: keep every field, add current_power_kw (W / 1000), add sourceTopic. Remember a map entry MOVES its
+// input, so current_power_w is mapped to itself as well.
+resource solarToDelta 'Microsoft.IoTOperations/instances/dataflowProfiles/dataflows@2026-10-01' = {
+  parent: profile
+  name: 'solar-to-delta'
+  extendedLocation: extendedLocation
+  properties: {
+    mode: 'Enabled'
+    operations: [
+      { operationType: 'Source', sourceSettings: { endpointRef: 'default', dataSources: ['lab/+/solar/+/telemetry'] } }
+      {
+        operationType: 'BuiltInTransformation'
+        builtInTransformationSettings: {
+          map: [
+            { inputs: ['*'], output: '*' }
+            { inputs: ['current_power_w'], output: 'current_power_kw', expression: '$1 / 1000.0' } // 1000.0: an integer W would divide as an integer
+            { inputs: ['current_power_w'], output: 'current_power_w' }
+            { inputs: ['$metadata.topic'], output: 'sourceTopic' }
+          ]
+          serializationFormat: 'Delta'
+          schemaRef: solarSchemaRef
+        }
+      }
+      { operationType: 'Destination', destinationSettings: { endpointRef: adls.name, dataDestination: 'solar' } }
     ]
   }
 }

@@ -1,15 +1,52 @@
-# Custom scrape job for the Azure Monitor managed Prometheus agent (ama-metrics replica set) on the Arc cluster.
+# Custom scrape jobs for the Azure Monitor managed Prometheus agent (ama-metrics replica set) on the Arc cluster.
 # The agent picks this ConfigMap up by name (kube-system/ama-metrics-prometheus-config) and restarts itself.
+#  - otel + aio-annotated-pod-metrics: Azure IoT Operations health, exactly as Learn "Deploy observability
+#    resources" (updated 2026-09-14) gives them (collector: k8s/observability, scripts/aio-observability.sh);
+#  - esphome-devices (name kept from session 5): device telemetry turned into metrics at the edge by Telegraf (k8s/device-metrics/telegraf.yaml):
+#    ESPHome sensors from the house broker and the (simulated) Sungrow logger from the AIO broker.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: ama-metrics-prometheus-config
   namespace: kube-system
 data:
-  prometheus-config: |-
+  prometheus-config: |2-
     global:
       scrape_interval: 30s
     scrape_configs:
+      - job_name: otel
+        scrape_interval: 1m
+        static_configs:
+          - targets:
+            - aio-otel-collector.azure-iot-operations.svc.cluster.local:8889
+      - job_name: aio-annotated-pod-metrics
+        kubernetes_sd_configs:
+          - role: pod
+        relabel_configs:
+          - action: drop
+            regex: true
+            source_labels:
+              - __meta_kubernetes_pod_container_init
+          - action: keep
+            regex: true
+            source_labels:
+              - __meta_kubernetes_pod_annotation_prometheus_io_scrape
+          - action: replace
+            regex: ([^:]+)(?::\\d+)?;(\\d+)
+            replacement: $1:$2
+            source_labels:
+              - __address__
+              - __meta_kubernetes_pod_annotation_prometheus_io_port
+            target_label: __address__
+          - action: replace
+            source_labels:
+              - __meta_kubernetes_namespace
+            target_label: kubernetes_namespace
+          - action: keep
+            regex: 'azure-iot-operations'
+            source_labels:
+              - kubernetes_namespace
+        scrape_interval: 1m
       - job_name: esphome-devices
         static_configs:
           - targets: ['telegraf-exporter.lab-home.svc.cluster.local:9273']
