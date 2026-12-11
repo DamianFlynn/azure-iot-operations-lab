@@ -9,6 +9,11 @@ password, 0x8C = Bad authentication method) instead of a library's paraphrase.
       --cert sensor-01.pem --key sensor-01.key --client-id sensor-01 \
       publish lab/edge01/sensor-01/telemetry '{"t":21.5}'
   mqtt5_probe.py ... --sat-token-file token.jwt --client-id reader-1 subscribe 'lab/#' --wait 20
+  mqtt5_probe.py ... --sat-token-file op.jwt --client-id op-1 statestore-set lab_sites sites.jsonl
+  mqtt5_probe.py ... --sat-token-file op.jwt --client-id op-1 statestore-get lab_sites
+
+The state store actions follow Learn "State store protocol": RESP3-style payload, QoS 1 request to the system
+topic with a response topic and correlation data, and the MQTT 5 user property __ts (a hybrid logical clock) on SET.
 
 Exit code 0 when every reason code was Success / Granted QoS, 1 otherwise, 2 on a transport error.
 """
@@ -84,6 +89,60 @@ def read_varint(buf, i):
             return val, i
 
 
+STATESTORE_TOPIC = "statestore/v1/FA9AE35F-2F64-47CD-9BFF-08E2B32A0FE8/command/invoke"
+
+
+def resp3(*parts):
+    out = b"*%d\r\n" % len(parts)
+    for part in parts:
+        out += b"$%d\r\n" % len(part) + part + b"\r\n"
+    return out
+
+
+def statestore(sock, client_id, parts, set_ts):
+    """One state store request/response. Returns the response payload (bytes) or None."""
+    resp_topic = f"clients/{client_id}/services/statestore/_any_/command/invoke/response"
+    sock.sendall(packet(0x82, struct.pack("!H", 1) + varint(0) + utf8(resp_topic) + b"\x01"))
+    while True:
+        first, body = read_packet(sock)
+        if first >> 4 == 9:
+            break
+    plen, i = read_varint(body, 2)
+    if body[i + plen] >= 0x80:
+        print(f"SUBSCRIBE {resp_topic} -> SUBACK {reason(body[i + plen])}")
+        return None
+    corr = b"lab-%d" % int(time.time() * 1000)
+    props = b"\x08" + utf8(resp_topic) + b"\x09" + struct.pack("!H", len(corr)) + corr
+    if set_ts:  # HLC {wallClock}:{counter}:{nodeId}
+        props += b"\x26" + utf8("__ts") + utf8(f"{int(time.time() * 1000)}:0:{client_id}")
+    payload = resp3(*parts)
+    sock.sendall(packet(0x32, utf8(STATESTORE_TOPIC) + struct.pack("!H", 2) + varint(len(props)) + props + payload))
+    deadline = time.time() + 10
+    sock.settimeout(2)
+    while time.time() < deadline:
+        try:
+            first, body = read_packet(sock)
+        except socket.timeout:
+            continue
+        if first >> 4 == 4:
+            code = body[2] if len(body) > 2 else 0
+            print(f"PUBLISH {STATESTORE_TOPIC} -> PUBACK {reason(code)}")
+            if code >= 0x80:
+                return None
+        elif first >> 4 == 3:
+            qos = (first >> 1) & 3
+            tlen = struct.unpack("!H", body[:2])[0]
+            i = 2 + tlen
+            pid = body[i:i + 2] if qos else None
+            i += 2 if qos else 0
+            plen, i = read_varint(body, i)
+            if qos == 1:
+                sock.sendall(packet(0x40, pid))
+            return body[i + plen:]
+    print("no state store response within 10 s")
+    return None
+
+
 def connect(args):
     ctx = ssl.create_default_context(cafile=args.cafile)
     if args.cert:
@@ -142,6 +201,11 @@ def main():
     sp.add_argument("topic")
     sp.add_argument("--wait", type=float, default=15, help="seconds to listen")
     sp.add_argument("--count", type=int, default=0, help="stop after this many messages (0 = wait it out)")
+    ss = sub.add_parser("statestore-set")
+    ss.add_argument("key")
+    ss.add_argument("file", help="value: a file (a data flow dataset is JSON lines)")
+    sg = sub.add_parser("statestore-get")
+    sg.add_argument("key")
     args = p.parse_args()
 
     try:
@@ -164,6 +228,16 @@ def main():
             else:
                 print(f"PUBLISH -> packet type {first >> 4} {reason(body[0]) if body else ''}")
                 good = False
+        elif args.action in ("statestore-set", "statestore-get"):
+            if args.action == "statestore-set":
+                resp = statestore(sock, args.client_id, [b"SET", args.key.encode(), open(args.file, "rb").read()], True)
+            else:
+                resp = statestore(sock, args.client_id, [b"GET", args.key.encode()], False)
+            text = (resp or b"").decode(errors="replace")
+            print(f"STATESTORE {args.action[11:].upper()} {args.key} -> {text.splitlines()[0] if text else 'no response'}")
+            if args.action == "statestore-get" and text.startswith("$") and not text.startswith("$-1"):
+                print("\n".join(text.splitlines()[1:]))
+            good = bool(resp) and not text.startswith("-")
         elif args.action == "subscribe":
             body = struct.pack("!H", 1) + varint(0) + utf8(args.topic) + b"\x01"
             sock.sendall(packet(0x82, body))

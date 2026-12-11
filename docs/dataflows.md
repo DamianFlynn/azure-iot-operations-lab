@@ -60,6 +60,42 @@ Learn (*Configure data flow endpoints for Microsoft Fabric OneLake*, updated 202
 
 The endpoint is `endpointType: 'FabricOneLake'`, host `https://onelake.dfs.fabric.microsoft.com`, `oneLakePathType: 'Tables'`, Delta with a schema, exactly like the ADLS flow. Untested here: it needs paid (or trial) capacity.
 
+## Enrichment from a state store dataset (session 7a)
+
+Flow `solar-enriched`: every solar reading is matched with a record from a reference dataset in the broker's state
+store (`site_id == site`) and republished on the edge broker with the site's name, time zone and installed capacity,
+plus `capacity_factor = kW / kWp`:
+
+```
+lab/edge01/solar/sungrow-sim/telemetry   {"site_id":"edge01","current_power_w":47903, ...}
+lab/edge01/solar/sungrow-sim/enriched    {..., "site_name":"Lab edge 01 (simulated inverter)","site_timezone":"UTC",
+                                          "capacity_kwp":150,"capacity_factor":0.3193}
+```
+
+- The dataset is JSON lines (`datasets/sites.jsonl`) under the key `lab_sites`, loaded with the state store protocol
+  (`tools/mqtt5_probe.py statestore-set`: RESP3 payload, response topic, correlation data, `__ts` clock). No CLI to
+  install.
+- Authorization: the `operator` role may publish to the state store request topic, subscribe to its own response
+  topic, and read/write keys `lab_*` only. A read of another key returns `-ERR not authorized`.
+- **Trap: Learn's alias form `key: '<state store key> as <alias>'` did not work on 1.5.45.** The data flow registered
+  the alias as the key (`Context-Dataset 'sites' with key 'sites'`, then `State store client duplicate observe`), read
+  6 messages a minute and wrote none. A plain key that is also a valid reference (`lab_sites`) works.
+- The data flow reads the dataset once and then follows changes through state store notifications.
+
+Run: `scripts/dataflow-enrich.sh`.
+
+## When the data flow is down (session 7a)
+
+`scripts/dataflow-buffer-test.sh` deletes the data flow pod while Node-RED keeps publishing every 10 s and a client
+listens to the enriched output. Twice, nothing was lost: the three readings published while the pod was gone
+arrived together as soon as the new pod connected, 3–23 s late, then the stream went on as before. The broker holds
+the data flow's queue while it is away.
+
+This lab's broker has **no disk-backed message buffer**: Learn ("Disk-backed message buffer", 2026-06-04) says it
+"can't be changed after deployment", only set with `az iot ops create --broker-config-file`. So the queue above was
+in memory. The disk spill (a queue larger than memory, or a long cloud outage) is not tested: it needs a new
+instance.
+
 ## Devices in Grafana (not AIO health)
 
 House devices → Mosquitto → **Telegraf** (`k8s/device-metrics/telegraf.yaml`, official image by digest) → Prometheus metrics, e.g. `esphome_sensor_value{node="esp32-sim",sensor="temperature"}`. The cluster's managed Prometheus agent scrapes them (`ama-metrics-prometheus-config`) into the Azure Monitor workspace, and Managed Grafana graphs them (`grafana/dashboards/edge-devices.json`). Import and render with `scripts/grafana-dashboard.sh` while Grafana is on.

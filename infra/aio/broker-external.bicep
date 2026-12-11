@@ -181,11 +181,20 @@ resource authz 'Microsoft.IoTOperations/instances/brokers/authorizations@2026-10
             }
             {
               method: 'Publish'
-              topics: ['lab/+/home/+/+/+/command']
+              // + the state store request topic (session 7a: loads the enrichment dataset, tools/mqtt5_probe.py)
+              topics: ['lab/+/home/+/+/+/command', 'statestore/v1/FA9AE35F-2F64-47CD-9BFF-08E2B32A0FE8/command/invoke']
             }
             {
               method: 'Subscribe'
-              topics: ['lab/#']
+              topics: ['lab/#', 'clients/{principal.clientId}/services/statestore/#']
+            }
+          ]
+          // Reference datasets for data flow enrichment, and nothing else in the state store.
+          stateStoreResources: [
+            {
+              method: 'ReadWrite'
+              keyType: 'Pattern'
+              keys: ['lab_*']
             }
           ]
         }

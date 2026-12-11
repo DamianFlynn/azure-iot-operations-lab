@@ -1,0 +1,2 @@
+{"site": "edge01", "name": "Lab edge 01 (simulated inverter)", "timezone": "UTC", "capacity_kwp": 150}
+{"site": "edge02", "name": "Lab edge 02 (no data)", "timezone": "UTC", "capacity_kwp": 80}

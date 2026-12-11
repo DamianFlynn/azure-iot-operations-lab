@@ -242,3 +242,43 @@ resource fromEventGrid 'Microsoft.IoTOperations/instances/dataflowProfiles/dataf
     ]
   }
 }
+
+// Session 7a: enrichment from a state store dataset (Learn "Enrich data by using data flows", 2026-11-11).
+// The dataset is JSON lines under the state store key `lab_sites` (loaded by scripts/dataflow-enrich.sh
+// with tools/mqtt5_probe.py statestore-set). Each solar reading is matched on site_id == site and gains the site's
+// name, time zone and installed capacity, plus capacity_factor = kW / kWp. Edge only: the result goes back to the
+// local broker, so this proof needs no cloud sink and no schema.
+resource solarEnriched 'Microsoft.IoTOperations/instances/dataflowProfiles/dataflows@2026-10-01' = {
+  parent: profile
+  name: 'solar-enriched'
+  extendedLocation: extendedLocation
+  properties: {
+    mode: 'Enabled'
+    operations: [
+      { operationType: 'Source', sourceSettings: { endpointRef: 'default', dataSources: ['lab/+/solar/+/telemetry'] } }
+      {
+        operationType: 'BuiltInTransformation'
+        builtInTransformationSettings: {
+          datasets: [
+            {
+              // Learn's `<key> as <alias>` form did not work on 1.5.45: the watcher registered the alias as the key
+              // ("Context-Dataset 'sites' with key 'sites'") and nothing was enriched. A plain key works.
+              key: 'lab_sites'
+              inputs: ['$source.site_id', '$context.site']
+              expression: '$1 == $2'
+            }
+          ]
+          map: [
+            { inputs: ['*'], output: '*' }
+            { inputs: ['$context(lab_sites).name'], output: 'site_name' }
+            { inputs: ['$context(lab_sites).timezone'], output: 'site_timezone' }
+            { inputs: ['$context(lab_sites).capacity_kwp'], output: 'capacity_kwp' }
+            { inputs: ['current_power_w', '$context(lab_sites).capacity_kwp'], output: 'capacity_factor', expression: '$1 / 1000.0 / $2' }
+            { inputs: ['current_power_w'], output: 'current_power_w' } // a map entry MOVES its input
+          ]
+        }
+      }
+      { operationType: 'Destination', destinationSettings: { endpointRef: 'default', dataDestination: 'lab/edge01/solar/sungrow-sim/enriched' } }
+    ]
+  }
+}

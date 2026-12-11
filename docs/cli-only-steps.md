@@ -173,3 +173,31 @@ Chart 0.143.1 (appVersion 0.143.0) works.
 yet AIO pushes metrics to the collector (626 series within two minutes, `otel` job up in the workspace).
 
 Node-RED and Delta traps: `docs/node-red-sungrow.md`.
+
+## Session 7a: cluster connect, enrichment, buffering, log panels (2026-12-11)
+
+| # | Step | Bicep or CLI | Why | Command (as run) |
+|---|---|---|---|---|
+| 57 | Kubernetes role for the operator's Entra user (`view`) and kubectl through `az connectedk8s proxy` | kubectl + CLI | Kubernetes RBAC isn't ARM; the proxy is a client-side process | `scripts/cluster-connect.sh` |
+| 58 | Operator role may write state store keys `lab_*` | **Bicep** (`infra/aio/broker-external.bicep`) | | `scripts/deploy.sh broker-external` |
+| 59 | Flow `solar-enriched` | **Bicep** (`infra/aio/dataflows.bicep`) | | `scripts/deploy.sh dataflows` |
+| 60 | Dataset into the state store | MQTT 5 state store protocol (`tools/mqtt5_probe.py statestore-set`) | Data, not configuration; no ARM surface | `scripts/dataflow-enrich.sh` |
+| 61 | Data flow outage test | kubectl (pod delete) | A test, not configuration | `scripts/dataflow-buffer-test.sh` |
+| 62 | AIO dashboard log panels rendered | Grafana HTTP API | | `AIO_LOG_PANELS=1 scripts/grafana-dashboard.sh` (Grafana on) |
+
+**Lesson: do not write to Arc-projected resources while the edge is offline.** A tag merge (`az tag update`) on every
+resource in the group, run while the VM was deallocated, left the custom location at `provisioningState: Failed`
+for hours (everything through it kept working; ARM's own state said Succeeded). Re-applying the same tags with the
+cluster online put it back to Succeeded within 20 seconds. Every AIO child resource and schema stayed Succeeded.
+
+**Trap: through cluster connect, Kubernetes sees the Entra user as the user principal name**, not the object id.
+A ClusterRoleBinding to the object id matches nothing.
+
+**Trap: `az connectedk8s proxy` leaves its helper (`~/.clientproxy/arcProxy_*`) running** when you kill the `az`
+process (and `az` may be a wrapper script whose Python child survives a plain `kill`). `scripts/cluster-connect.sh`
+kills both by command line and repeats until the helper stays gone.
+
+**Trap: killing `scripts/arcssh.sh` leaves its ssh forward running.** Kill the forward by its `-L` spec too.
+
+**Trap: Container insights files every stderr line as `LogLevel=error`.** The AIO broker writes its informational
+(`<6>`) lines to stderr, so the dashboard's "Error & Warning Logs" panel is mostly informational lines.

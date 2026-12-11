@@ -46,4 +46,13 @@ RANGE=1h render iotlab-solar 2 solar-today "&var-inverter=All"
 for p in 103 110 207; do
   RANGE=1h render aio-unified-observability $p aio-panel-$p "&var-DS_PROMETHEUS=$ds&var-cluster=$LAB_CLUSTER&var-namespace=azure-iot-operations"
 done
+# The log panels (Azure Monitor datasource, Container insights tables) query at subscription scope through the
+# dashboard's `subscriptionId` textbox. Off by default: their content is raw pod logs, for a private check only.
+if [ "${AIO_LOG_PANELS:-}" = 1 ]; then
+  sub=$("$AZ" account show --query id -o tsv)   # into Grafana's query string only, never printed
+  for p in 111 210 609; do
+    RANGE=1h render aio-unified-observability $p aio-log-panel-$p \
+      "&var-DS_PROMETHEUS=$ds&var-DS_AZURE_MONITOR=$am&var-cluster=$LAB_CLUSTER&var-namespace=azure-iot-operations&var-subscriptionId=$sub"
+  done
+fi
 unset T

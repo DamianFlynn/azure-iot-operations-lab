@@ -91,6 +91,7 @@ scripts/deploy.sh monitoring
 scripts/arcssh.sh "bash -s" < scripts/vm/k3s-install.sh
 scripts/arcssh.sh "bash -s" < scripts/vm/block-pod-imds.sh   # lab only
 scripts/connect-cluster.sh
+scripts/cluster-connect.sh                             # kubectl through Arc cluster connect (read-only role)
 # part 3 - Azure IoT Operations (Standard)
 scripts/deploy.sh aio-deps
 scripts/aio-deploy.sh                                  # needs kubectl through: scripts/arcssh.sh -N -L 16443:127.0.0.1:6443
@@ -105,6 +106,8 @@ scripts/home-broker-test.sh                            # AIO side, through the A
 LAB_EVENTHUBS=true LAB_EVENTGRID=true LAB_EG_PROBE_THUMB=<sha256> scripts/deploy.sh cloud-sinks
 LAB_EVENTHUBS=true LAB_EVENTGRID=true scripts/deploy.sh dataflows
 scripts/dataflow-test.sh
+scripts/dataflow-enrich.sh                             # enrichment from a state store dataset (datasets/sites.jsonl)
+scripts/dataflow-buffer-test.sh                        # data flow pod deleted mid-stream: nothing lost
 kubectl apply -f k8s/device-metrics/                   # device metrics -> managed Prometheus -> Grafana
 # container registry (addendum)
 scripts/deploy.sh registry
