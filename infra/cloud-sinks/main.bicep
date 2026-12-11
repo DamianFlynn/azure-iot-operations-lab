@@ -288,3 +288,80 @@ resource solarSchemaV2 'Microsoft.DeviceRegistry/schemaRegistries/schemas/schema
     })
   }
 }
+
+// --- Part 6: the replayed house (docs/house.md). One Delta table and one schema per device type ---
+// A new device type = one more entry in houseTables; nothing else here changes.
+func f(name string, type string) object => { name: name, type: type, nullable: true, metadata: {} }
+// Shared by every Zigbee2MQTT type. Identity: deviceId = IEEE address, label = friendly name.
+var zigbeeCommon = [
+  f('ts', 'string'), f('site', 'string'), f('deviceId', 'string'), f('label', 'string')
+  f('model', 'string'), f('vendor', 'string'), f('deviceClass', 'string'), f('sourceTopic', 'string')
+]
+var houseTables = [
+  {
+    // Messages whose device type no flow handles yet: you see a new type here before anyone writes its schema.
+    name: 'zigbee-unhandled'
+    description: 'Zigbee2MQTT messages of a type no flow handles yet'
+    fields: zigbeeCommon
+  }
+  {
+    // Step 1: the simplest payload first.
+    name: 'zigbee-climate'
+    description: 'Temperature and humidity sensors'
+    fields: concat(zigbeeCommon, [f('temperature', 'double'), f('humidity', 'double'), f('battery', 'double')])
+  }
+]
+resource houseContainers 'Microsoft.Storage/storageAccounts/blobServices/containers@2025-01-01' = [for t in houseTables: {
+  parent: blobSvc
+  name: 'house-${t.name}'
+  properties: {
+    publicAccess: 'None'
+  }
+}]
+module aioWritesHouse 'br/public:avm/ptn/authorization/resource-role-assignment:0.1.2' = [for (t, i) in houseTables: {
+  name: 'sinks-aio-blob-house-${t.name}'
+  params: {
+    name: guid(houseContainers[i].id, 'aio-cloud', roles.blobDataContributor)
+    resourceId: houseContainers[i].id
+    principalId: aioCloud.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: roles.blobDataContributor
+    enableTelemetry: false
+  }
+}]
+module operatorReadsHouse 'br/public:avm/ptn/authorization/resource-role-assignment:0.1.2' = [for (t, i) in houseTables: {
+  name: 'sinks-operator-blob-house-${t.name}'
+  params: {
+    name: guid(houseContainers[i].id, operatorPrincipalId, roles.blobDataReader)
+    resourceId: houseContainers[i].id
+    principalId: operatorPrincipalId
+    principalType: 'User'
+    roleDefinitionId: roles.blobDataReader
+    enableTelemetry: false
+  }
+}]
+resource houseSchemas 'Microsoft.DeviceRegistry/schemaRegistries/schemas@2025-10-01' = [for t in houseTables: {
+  parent: sr
+  name: 'lab-house-${t.name}-delta'
+  properties: {
+    displayName: 'Lab house: ${t.description} (Delta)'
+    description: 'Replayed house capture (part 6). ${t.description}.'
+    format: 'Delta/1.0'
+    schemaType: 'MessageSchema'
+  }
+}]
+resource houseSchemaV1 'Microsoft.DeviceRegistry/schemaRegistries/schemas/schemaVersions@2025-10-01' = [for (t, i) in houseTables: {
+  parent: houseSchemas[i]
+  name: '1'
+  properties: {
+    description: 'v1'
+    schemaContent: string({
+      '$schema': 'Delta/1.0'
+      type: 'object'
+      properties: {
+        type: 'struct'
+        fields: t.fields
+      }
+    })
+  }
+}]

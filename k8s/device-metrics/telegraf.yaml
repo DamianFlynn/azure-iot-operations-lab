@@ -45,6 +45,21 @@ data:
       [[inputs.mqtt_consumer.topic_parsing]]
         topic = "lab/edge01/solar/+/telemetry"
         tags = "_/site/_/inverter/_"
+    # Part 6: the REPLAYED house on the house-broker stand-in, Zigbee2MQTT JSON as it is. Each device type adds its
+    # fields to fieldinclude (step 1: climate sensors).
+    #   house_zigbee_temperature{device="temperature-humidity-05"} 18.9
+    [[inputs.mqtt_consumer]]
+      servers = ["tcp://mosquitto.lab-home.svc.cluster.local:1883"]
+      topics = ["zigbee2mqtt/+"]
+      client_id = "telegraf-house-zigbee"
+      qos = 0
+      data_format = "json"
+      name_override = "house_zigbee"
+      fieldinclude = ["temperature", "humidity"]
+      tagexclude = ["topic"]
+      [[inputs.mqtt_consumer.topic_parsing]]
+        topic = "zigbee2mqtt/+"
+        tags = "_/device"
     [[outputs.prometheus_client]]
       listen = ":9273"
       metric_version = 2

@@ -44,3 +44,40 @@ HOUSE_SAMPLES=<capture dir> scripts/house-replay.sh setup
 scripts/house-replay.sh run --start 0 --end 600 --speed 10   # ten capture minutes, all types
 scripts/house-dataset.sh
 ```
+
+## Step 1: the first device type, temperature and humidity sensors (post A ends here)
+
+**Learn the schema** from the two places the house describes it (`tools/z2m_schema_learn.py <bridge-devices.json>
+<capture> --cls climate`): what the devices *declare* in `exposes`, and what they *send*.
+
+| Property | Declared (exposes) | Sent | Decision |
+|---|---|---|---|
+| `temperature` | numeric, °C, access 5 (read + published) | every message, number | keep |
+| `humidity` | numeric, %, access 5 | every message, number | keep |
+| `battery` | numeric 0..100, %, access 5 | every message, number | keep |
+| `linkquality` | numeric 0..255, lqi, access 1 | every message, number | not yet (it comes in as schema version 2, step 5) |
+| `temperature_calibration`, `humidity_calibration` | numeric, access 7 (settable) | every message | drop: settings, not readings |
+| `voltage`, `temperature_units` | numeric mV / enum | 5 % of messages (one of the two models) | drop |
+| `device`, `last_seen`, `update` | not declared | every message | Zigbee2MQTT's envelope: `device` gives the identity, `last_seen` the time |
+
+**Implement:** one schema (`lab-house-zigbee-climate-delta` v1: the common columns plus `temperature, humidity,
+battery`), one table, one data flow that reads every Zigbee2MQTT device topic, looks the device up in the dataset and
+keeps only `climate`; Telegraf exports `temperature` and `humidity`; dashboard panel 1. Plus, once, the "unhandled"
+table and flow (empty for now).
+
+| Added | Size |
+|---|---|
+| `infra/cloud-sinks/main.bicep`: shared house section + `zigbee-climate` (+ `zigbee-unhandled`) | +95 lines, of which the climate type is 6 |
+| `infra/aio/dataflows.bicep`: shared map, dataset, flow loop, unhandled flow + the climate entry | +100 lines, of which the climate type is 8 |
+| `k8s/device-metrics/telegraf.yaml`, `grafana/dashboards/house.json` | one input, one panel |
+
+```bash
+scripts/deploy.sh cloud-sinks && scripts/deploy.sh dataflows
+kubectl apply -f k8s/device-metrics/telegraf.yaml
+scripts/house-replay.sh run --only zigbee2mqtt/temperature-humidity- --start 0 --end 21600 --speed 120   # 6 h in 3 min
+scripts/house-delta-count.sh house-zigbee-climate house-zigbee-unhandled
+```
+
+**Result:** 674 climate messages in the first six capture hours, **674 rows** in `house-zigbee-climate`, 0 unhandled.
+Every column filled: `deviceId` (IEEE address) and `label` from the message's `device` block, `model`, `vendor` and
+`deviceClass` from the dataset, `ts` from `last_seen` (on the replay's virtual clock).

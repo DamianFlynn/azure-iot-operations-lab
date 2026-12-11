@@ -23,6 +23,8 @@ param enableEventGrid bool = false
 param deltaSchemaRef string = 'aio-sr://iotlabne-sr/lab-telemetry-delta:1'
 @description('Delta schema for the solar table (cloud-sinks layer).')
 param solarSchemaRef string = 'aio-sr://iotlabne-sr/lab-solar-delta:2'
+@description('Schema registry namespace for the house tables (cloud-sinks layer).')
+param schemaNamespace string = 'iotlabne-sr'
 
 var suffix = take(uniqueString(resourceGroup().id), 6)
 var source = 'lab/+/+/telemetry'
@@ -279,6 +281,94 @@ resource solarEnriched 'Microsoft.IoTOperations/instances/dataflowProfiles/dataf
         }
       }
       { operationType: 'Destination', destinationSettings: { endpointRef: 'default', dataDestination: 'lab/edge01/solar/sungrow-sim/enriched' } }
+    ]
+  }
+}
+
+// --- Part 6: the replayed house, Zigbee2MQTT's schema taken AS IT IS (docs/house.md) ---
+// Every type reads the same topic, lab/<site>/house/zigbee2mqtt/<friendly name>, looks the device up in the dataset
+// lab_z2m_devices (built from the retained bridge/devices by scripts/house-dataset.sh: IEEE address, friendly
+// name, model, vendor, type from `exposes`) and keeps only its own type. A new type = one entry in zigbeeFlows.
+// Identity: deviceId = IEEE address (survives a rename), label = friendly name. To key on the friendly name
+// instead, match '$source.device.friendlyName == $context.label' in the dataset below.
+var zigbeeCommonMap = [
+  { inputs: ['last_seen'], output: 'ts' }
+  { inputs: ['$metadata.topic'], output: 'site', expression: 'str::substring($1, 4, 10)' } // lab/<6-char site>/...
+  { inputs: ['device.ieeeAddr'], output: 'deviceId' }
+  { inputs: ['device.friendlyName'], output: 'label' }
+  { inputs: ['$context(lab_z2m_devices).model'], output: 'model' }
+  { inputs: ['$context(lab_z2m_devices).vendor'], output: 'vendor' }
+  { inputs: ['$context(lab_z2m_devices).deviceClass'], output: 'deviceClass' }
+  { inputs: ['$metadata.topic'], output: 'sourceTopic' }
+]
+var zigbeeDataset = [
+  {
+    key: 'lab_z2m_devices'
+    inputs: ['$source.device.ieeeAddr', '$context.ieee']
+    expression: '$1 == $2'
+  }
+]
+var zigbeeSource = 'lab/+/house/zigbee2mqtt/+'
+var zigbeeFlows = [
+  {
+    // Step 1: temperature and humidity sensors, the simplest payload.
+    cls: 'climate'
+    table: 'zigbee-climate'
+    source: zigbeeSource
+    drop: '$1 != "climate"'
+    fields: ['temperature', 'humidity', 'battery']
+  }
+]
+resource houseZigbee 'Microsoft.IoTOperations/instances/dataflowProfiles/dataflows@2026-10-01' = [for z in zigbeeFlows: {
+  parent: profile
+  name: 'house-${z.table}'
+  extendedLocation: extendedLocation
+  properties: {
+    mode: 'Enabled'
+    operations: [
+      { operationType: 'Source', sourceSettings: { endpointRef: 'default', dataSources: [z.source] } }
+      {
+        operationType: 'BuiltInTransformation'
+        builtInTransformationSettings: {
+          datasets: zigbeeDataset
+          filter: [
+            { inputs: ['$context(lab_z2m_devices).deviceClass', 'last_seen'], expression: z.drop }
+          ]
+          map: concat(zigbeeCommonMap, map(z.fields, k => { inputs: [k], output: k }))
+          serializationFormat: 'Delta'
+          schemaRef: 'aio-sr://${schemaNamespace}/lab-house-${z.table}-delta:${z.?version ?? '1'}'
+        }
+      }
+      { operationType: 'Destination', destinationSettings: { endpointRef: adls.name, dataDestination: 'house-${z.table}' } }
+    ]
+  }
+}]
+// Everything no flow above takes (a type nobody prepared for, or a device not in the dataset): one row per message
+// with the common columns, so a new device type is visible in a table. Its filter follows zigbeeFlows by itself.
+resource houseUnhandled 'Microsoft.IoTOperations/instances/dataflowProfiles/dataflows@2026-10-01' = {
+  parent: profile
+  name: 'house-zigbee-unhandled'
+  extendedLocation: extendedLocation
+  properties: {
+    mode: 'Enabled'
+    operations: [
+      { operationType: 'Source', sourceSettings: { endpointRef: 'default', dataSources: [zigbeeSource] } }
+      {
+        operationType: 'BuiltInTransformation'
+        builtInTransformationSettings: {
+          datasets: zigbeeDataset
+          filter: [
+            {
+              inputs: ['$context(lab_z2m_devices).deviceClass']
+              expression: join(map(zigbeeFlows, z => '$1 == "${z.cls}"'), ' || ')
+            }
+          ]
+          map: zigbeeCommonMap
+          serializationFormat: 'Delta'
+          schemaRef: 'aio-sr://${schemaNamespace}/lab-house-zigbee-unhandled-delta:1'
+        }
+      }
+      { operationType: 'Destination', destinationSettings: { endpointRef: adls.name, dataDestination: 'house-zigbee-unhandled' } }
     ]
   }
 }

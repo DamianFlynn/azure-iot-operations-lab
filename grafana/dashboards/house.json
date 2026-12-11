@@ -1,0 +1,25 @@
+{
+  "uid": "iotlab-house",
+  "title": "House (REPLAYED capture via Azure IoT Operations lab)",
+  "description": "Series part 6. A replayed house capture (Zigbee2MQTT, later C-Bus) played into the house-broker stand-in. Telegraf exporter -> managed Prometheus (Azure Monitor workspace). One panel per device type, added step by step.",
+  "tags": ["iot-lab", "house", "replayed"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {"from": "now-45m", "to": "now"},
+  "templating": {
+    "list": [
+      {"name": "datasource", "label": "Prometheus", "type": "datasource", "query": "prometheus", "current": {}}
+    ]
+  },
+  "panels": [
+    {
+      "id": 1, "type": "timeseries", "title": "Step 1 - room temperatures (°C, climate sensors)",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 9},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "celsius", "decimals": 1}, "overrides": []},
+      "options": {"legend": {"showLegend": false}},
+      "targets": [{"refId": "A", "expr": "house_zigbee_temperature", "legendFormat": "{{device}}"}]
+    }
+  ]
+}

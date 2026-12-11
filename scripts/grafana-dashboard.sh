@@ -46,6 +46,11 @@ RANGE=1h render iotlab-solar 2 solar-today "&var-inverter=All"
 for p in 103 110 207; do
   RANGE=1h render aio-unified-observability $p aio-panel-$p "&var-DS_PROMETHEUS=$ds&var-cluster=$LAB_CLUSTER&var-namespace=azure-iot-operations"
 done
+# Part 6: the replayed house, every panel in grafana/dashboards/house.json (one per device type, added step by step).
+for p in $(python3 -I -c "import json,sys; print(' '.join(str(x['id']) for x in json.load(open(sys.argv[1]))['panels']))" \
+             "$root/grafana/dashboards/house.json"); do
+  RANGE="${HOUSE_RANGE:-45m}" render iotlab-house "$p" "house-panel-$p"
+done
 # The log panels (Azure Monitor datasource, Container insights tables) query at subscription scope through the
 # dashboard's `subscriptionId` textbox. Off by default: their content is raw pod logs, for a private check only.
 if [ "${AIO_LOG_PANELS:-}" = 1 ]; then
