@@ -310,6 +310,12 @@ var houseTables = [
     description: 'Temperature and humidity sensors'
     fields: concat(zigbeeCommon, [f('temperature', 'double'), f('humidity', 'double'), f('battery', 'double')])
   }
+  {
+    // Step 2: lights join the running system.
+    name: 'zigbee-light'
+    description: 'Lights'
+    fields: concat(zigbeeCommon, [f('state', 'string'), f('brightness', 'double'), f('color_temp', 'double'), f('color_mode', 'string')])
+  }
 ]
 resource houseContainers 'Microsoft.Storage/storageAccounts/blobServices/containers@2025-01-01' = [for t in houseTables: {
   parent: blobSvc

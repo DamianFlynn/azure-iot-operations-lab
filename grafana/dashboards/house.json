@@ -20,6 +20,18 @@
       "fieldConfig": {"defaults": {"unit": "celsius", "decimals": 1}, "overrides": []},
       "options": {"legend": {"showLegend": false}},
       "targets": [{"refId": "A", "expr": "house_zigbee_temperature", "legendFormat": "{{device}}"}]
+    },
+    {
+      "id": 2, "type": "timeseries", "title": "Step 2 - lights on, and average brightness of the lights that are on",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 9},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"decimals": 0}, "overrides": [
+        {"matcher": {"id": "byFrameRefID", "options": "B"}, "properties": [{"id": "custom.axisPlacement", "value": "right"}, {"id": "max", "value": 254}]}
+      ]},
+      "targets": [
+        {"refId": "A", "expr": "sum(house_zigbee_state{device=~\"light-.*\"})", "legendFormat": "lights on"},
+        {"refId": "B", "expr": "avg(house_zigbee_brightness{device=~\"light-.*\"} and on(device) house_zigbee_state == 1)", "legendFormat": "avg brightness (0-254)"}
+      ]
     }
   ]
 }

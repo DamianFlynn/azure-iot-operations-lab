@@ -318,6 +318,14 @@ var zigbeeFlows = [
     drop: '$1 != "climate"'
     fields: ['temperature', 'humidity', 'battery']
   }
+  {
+    // Step 2: lights. color_mode is sent but not declared in exposes; kept, it says which of brightness/color_temp means something.
+    cls: 'light'
+    table: 'zigbee-light'
+    source: zigbeeSource
+    drop: '$1 != "light"'
+    fields: ['state', 'brightness', 'color_temp', 'color_mode']
+  }
 ]
 resource houseZigbee 'Microsoft.IoTOperations/instances/dataflowProfiles/dataflows@2026-10-01' = [for z in zigbeeFlows: {
   parent: profile

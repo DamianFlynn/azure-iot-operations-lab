@@ -81,3 +81,43 @@ scripts/house-delta-count.sh house-zigbee-climate house-zigbee-unhandled
 **Result:** 674 climate messages in the first six capture hours, **674 rows** in `house-zigbee-climate`, 0 unhandled.
 Every column filled: `deviceId` (IEEE address) and `label` from the message's `device` block, `model`, `vendor` and
 `deviceClass` from the dataset, `ts` from `last_seen` (on the replay's virtual clock).
+
+Dashboard panel 1: `grafana/house-step1-temperatures.png` (six capture hours compressed into three minutes).
+
+---
+
+*Part 7 starts here: growing the environment.*
+
+## Step 2: a second device type joins, lights
+
+**Before anything is prepared for it.** The house adds lights (replay: climate and light, capture hours 6–12):
+
+| Table | Rows added |
+|---|---|
+| `house-zigbee-climate` | +694 (all of them: the first type is untouched) |
+| `house-zigbee-unhandled` | **+3,476**: every light message, with `deviceClass = light`, `label` light-01..22, `model` and `vendor` from the dataset |
+
+Nothing was lost and nothing failed: the climate flow ignored the lights, and the unhandled table shows what
+arrived, from which devices, of which model. That table is how you notice a new type.
+
+**Learn** (`z2m_schema_learn.py --cls light`, 22 lights, 9 models): `state` (binary, sent as `"ON"`/`"OFF"`),
+`brightness` (0..254) and `color_temp` (mired) are declared and sent. **The two sources disagree**: `color_mode` is sent
+in 73 % of messages but not declared (kept: it says whether `brightness` or `color_temp` is the live setting), and
+`philips_raw` is sent by one vendor's lights, not declared (dropped). Fourteen declared properties (effects, startup
+levels, hue/saturation, x/y) were never sent in the day.
+
+**Implement:** one more entry in `houseTables` (6 lines) and in `zigbeeFlows` (8 lines), `state` and `brightness` in
+Telegraf (plus an ON/OFF-to-1/0 mapping), dashboard panel 2.
+
+**What did NOT change:** the bridge, the dataset, the climate schema, the climate flow, the shared map. The unhandled
+flow's filter is generated from `zigbeeFlows`, so it now also skips lights without being edited. What-if shows `+`
+for the light schema, table and flow only; the `~` lines on existing resources are read-only status noise.
+
+```bash
+scripts/deploy.sh cloud-sinks && scripts/deploy.sh dataflows && kubectl apply -f k8s/device-metrics/telegraf.yaml
+scripts/house-replay.sh run --only zigbee2mqtt/temperature-humidity-,zigbee2mqtt/light- --start 43200 --end 64800 --speed 120
+scripts/house-delta-count.sh house-zigbee-climate house-zigbee-light house-zigbee-unhandled
+```
+
+**Result (capture hours 12–18):** climate **+714** (all), light **1,555** (all), unhandled **+0**. Panel 2:
+`grafana/house-step2-lights.png`.

@@ -106,12 +106,12 @@ def main():
     ap.add_argument("--collapse-gaps", type=float, default=0, help="cap any silence at N capture seconds (0 = off)")
     ap.add_argument("--start", type=float, default=0, help="first capture second to replay")
     ap.add_argument("--end", type=float, default=float("inf"), help="last capture second to replay")
-    ap.add_argument("--only", help="only topics starting with this prefix, e.g. zigbee2mqtt/ or cbus/")
+    ap.add_argument("--only", help="only topics starting with one of these comma-separated prefixes, e.g. zigbee2mqtt/light-,cbus/")
     ap.add_argument("--virtual-clock", action="store_true", help="rewrite payload last_seen to start + t")
     a = ap.parse_args()
 
     rows = sorted((r for p in a.files for r in read_jsonl(p)), key=lambda r: r["t"])
-    rows = [r for r in rows if a.start <= r["t"] <= a.end and (not a.only or r["topic"].startswith(a.only))]
+    rows = [r for r in rows if a.start <= r["t"] <= a.end and (not a.only or r["topic"].startswith(tuple(a.only.split(","))))]
     if not rows:
         print("nothing to replay")
         return 1

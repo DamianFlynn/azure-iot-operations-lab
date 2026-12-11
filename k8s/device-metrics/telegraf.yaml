@@ -54,12 +54,21 @@ data:
       client_id = "telegraf-house-zigbee"
       qos = 0
       data_format = "json"
+      json_string_fields = ["state"]
       name_override = "house_zigbee"
-      fieldinclude = ["temperature", "humidity"]
+      fieldinclude = ["temperature", "humidity", "brightness", "state"]
       tagexclude = ["topic"]
       [[inputs.mqtt_consumer.topic_parsing]]
         topic = "zigbee2mqtt/+"
         tags = "_/device"
+    # Step 2: on/off as a number Prometheus can keep.
+    [[processors.enum]]
+      namepass = ["house_zigbee"]
+      [[processors.enum.mapping]]
+        fields = ["state"]
+        [processors.enum.mapping.value_mappings]
+          ON = 1
+          OFF = 0
     [[outputs.prometheus_client]]
       listen = ":9273"
       metric_version = 2
