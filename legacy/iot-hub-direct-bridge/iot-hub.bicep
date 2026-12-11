@@ -9,7 +9,7 @@
 targetScope = 'resourceGroup'
 
 param location string = resourceGroup().location
-param expires string = '2027-03-05'
+param expires string = '2027-03-12'
 @description('Object id of the person who gets IoT Hub Data Contributor (device registry, monitor-events).')
 param operatorPrincipalId string
 

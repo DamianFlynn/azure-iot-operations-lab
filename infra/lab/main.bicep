@@ -25,7 +25,7 @@ param attachPublicIp bool = true
 @description('Create the Entra application + service principal used once to onboard the Arc agent.')
 param deployArcOnboardingIdentity bool = true
 
-param expires string = '2027-03-05'
+param expires string = '2027-03-12'
 
 var tags = {
   purpose: 'blog-lab'

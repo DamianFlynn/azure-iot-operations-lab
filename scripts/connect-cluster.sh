@@ -14,7 +14,7 @@ ARCSSH="$(dirname "$0")/arcssh.sh"
 
 HOME="$WORK/home" "$AZ" connectedk8s connect --name "$LAB_CLUSTER" -l "$LAB_LOCATION" --resource-group "$LAB_RG" \
   --subscription "$LAB_SUBSCRIPTION_ID" --enable-oidc-issuer --enable-workload-identity --disable-auto-upgrade \
-  --kube-config "$KC" --kube-context default --tags purpose=blog-lab series=azure-iot-operations expires=2027-03-05
+  --kube-config "$KC" --kube-context default --tags purpose=blog-lab series=azure-iot-operations expires=2027-03-12
 
 ISSUER=$("$AZ" connectedk8s show --resource-group "$LAB_RG" --name "$LAB_CLUSTER" --query oidcIssuerProfile.issuerUrl -o tsv)
 printf 'kube-apiserver-arg:\n - service-account-issuer=%s\n - service-account-max-token-expiration=24h\n' "$ISSUER" \

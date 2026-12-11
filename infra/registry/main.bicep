@@ -11,7 +11,7 @@
 targetScope = 'resourceGroup'
 
 param location string = resourceGroup().location
-param expires string = '2027-03-05'
+param expires string = '2027-03-12'
 @description('OIDC issuer URL of the Arc-enabled cluster (az connectedk8s show --query oidcIssuerProfile.issuerUrl).')
 param clusterOidcIssuerUrl string
 @description('Namespace and service account allowed to pull (the AcrPullBinding\'s workload-identity service account).')

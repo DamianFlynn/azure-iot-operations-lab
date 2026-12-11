@@ -11,7 +11,7 @@
 targetScope = 'resourceGroup'
 
 param location string = resourceGroup().location
-param expires string = '2027-03-05'
+param expires string = '2027-03-12'
 @description('Schema registry namespace: unique within the tenant.')
 param schemaRegistryNamespace string = 'iotlabne-sr'
 

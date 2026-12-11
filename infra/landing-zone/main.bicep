@@ -11,7 +11,7 @@ param location string = 'northeurope'
 param resourceGroupName string = 'rg-iot-lab-ne'
 
 @description('Date the lab is torn down (yyyy-MM-dd). Goes into the expires tag.')
-param expires string = '2027-03-05'
+param expires string = '2027-03-12'
 
 @description('Monthly budget, in the billing currency of the subscription (EUR here: about USD 150 at the 2026-12-10 retail-price ratio).')
 param budgetAmount int = 137

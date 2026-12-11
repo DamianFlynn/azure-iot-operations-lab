@@ -14,7 +14,7 @@ param arcMachineName string = 'edge01'
 param logAnalyticsWorkspaceName string = 'law-iot-lab-ne'
 @description('Object id of the operator (Grafana Admin).')
 param operatorPrincipalId string
-param expires string = '2027-03-05'
+param expires string = '2027-03-12'
 @description('Managed Grafana (Standard X1, about EUR 0.90/day around the clock, VM up or not). OFF by default: turn on for a screenshot session, then off + scripts/grafana-off.sh (incremental mode never deletes).')
 param deployManagedGrafana bool = false
 
