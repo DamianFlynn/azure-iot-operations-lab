@@ -29,7 +29,7 @@ step "create (sku Standard)"
   --name "$AIO_INSTANCE_NAME" --custom-location "$CUSTOM_LOCATION_NAME" \
   --sr-resource-id "$SR_ID" --ns-resource-id "$NS_ID" \
   --sku Standard --description "Blog lab: Azure IoT Operations series" \
-  --tags purpose=blog-lab series=azure-iot-operations expires=2027-03-05 --no-progress
+  --tags purpose=blog-lab series=azure-iot-operations expires=2027-03-12 --no-progress
 done_
 
 step "secretsync enable"

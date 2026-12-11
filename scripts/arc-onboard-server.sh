@@ -25,7 +25,7 @@ printf 'service-principal-id: %s\nservice-principal-secret: "%s"\n' "$APPID" \
 $VMSSH "sudo MSFT_ARC_TEST=true azcmagent connect --config /root/.azcmagent-onboard.yaml \
   --tenant-id $LAB_TENANT_ID --subscription-id $LAB_SUBSCRIPTION_ID --resource-group $LAB_RG \
   --location $LAB_LOCATION --resource-name $LAB_ARC_MACHINE --cloud AzureCloud --enable-automatic-upgrade \
-  --tags 'purpose=blog-lab,series=azure-iot-operations,expires=2027-03-05,ArcSQLServerExtensionDeployment=Disabled'; \
+  --tags 'purpose=blog-lab,series=azure-iot-operations,expires=2027-03-12,ArcSQLServerExtensionDeployment=Disabled'; \
   rc=\$?; sudo shred -u /root/.azcmagent-onboard.yaml; exit \$rc"
 
 # Revoke: the onboarding identity is only needed once.

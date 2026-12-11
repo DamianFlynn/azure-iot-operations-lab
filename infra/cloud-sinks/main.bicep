@@ -12,7 +12,7 @@
 targetScope = 'resourceGroup'
 
 param location string = resourceGroup().location
-param expires string = '2027-03-05'
+param expires string = '2027-03-12'
 param deployEventHubs bool = false
 param deployEventGrid bool = false
 @description('Object id of the person who reads the Delta table and tests the brokers.')
