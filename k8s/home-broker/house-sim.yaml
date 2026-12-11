@@ -1,0 +1,30 @@
+# Part 6 (session 7): next to the house-broker stand-in, a pod that hosts the replay (tools/mqtt_replay.py, started
+# by scripts/house-replay.sh with kubectl exec). It talks only to mosquitto.lab-home (the lab stand-in, no real
+# bridge behind it). The capture files are copied in
+# at run time by scripts/house-replay.sh (they are private and never in this repo); the tools come from the
+# ConfigMap house-sim-tools (created by scripts/house-replay.sh from tools/).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: house-sim
+  namespace: lab-home
+  labels: {app: house-sim}
+spec:
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+  containers:
+    - name: sim
+      image: docker.io/library/python:3.13-alpine@sha256:758d04216452bb905dc25d2c34792b88c111eb4306b754a4cabb655293fca8a5 # 3.13-alpine
+      command: ["sleep", "86400"]
+      resources:
+        requests: {cpu: 20m, memory: 64Mi}
+        limits: {memory: 512Mi}
+      volumeMounts:
+        - {name: tools, mountPath: /tools}
+        - {name: work, mountPath: /work}
+  volumes:
+    - name: tools
+      configMap: {name: house-sim-tools}
+    - name: work
+      emptyDir: {sizeLimit: 512Mi}

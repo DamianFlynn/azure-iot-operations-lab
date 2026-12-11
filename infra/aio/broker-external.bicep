@@ -158,6 +158,8 @@ resource authz 'Microsoft.IoTOperations/instances/brokers/authorizations@2026-10
               topics: [
                 'lab/{principal.attributes.site}/home/+/+/+/state'
                 'lab/{principal.attributes.site}/home/+/status'
+                // Part 6 (house, step 0): Zigbee2MQTT topics as the house publishes them
+                'lab/{principal.attributes.site}/house/zigbee2mqtt/#'
               ]
             }
             {

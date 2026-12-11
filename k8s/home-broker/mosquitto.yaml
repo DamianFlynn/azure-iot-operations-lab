@@ -51,6 +51,14 @@ data:
     topic +/status out 1 "" lab/edge01/home/
     # in: commands from the cloud side -> <node>/<component>/<name>/command
     topic +/+/+/command in 1 "" lab/edge01/home/
+    # Part 6 (house, step 0): Zigbee2MQTT as it is, OUT only, under lab/edge01/house/: device state, availability and
+    # the bridge's own documents. Nothing schema-specific here: a new device type needs no bridge change.
+    topic zigbee2mqtt/+ out 1 "" lab/edge01/house/
+    topic zigbee2mqtt/+/availability out 1 "" lab/edge01/house/
+    topic zigbee2mqtt/bridge/devices out 1 "" lab/edge01/house/
+    topic zigbee2mqtt/bridge/info out 1 "" lab/edge01/house/
+    topic zigbee2mqtt/bridge/state out 1 "" lab/edge01/house/
+    topic zigbee2mqtt/bridge/event out 1 "" lab/edge01/house/
 
 ---
 apiVersion: apps/v1

@@ -201,12 +201,19 @@ def main():
     sp.add_argument("topic")
     sp.add_argument("--wait", type=float, default=15, help="seconds to listen")
     sp.add_argument("--count", type=int, default=0, help="stop after this many messages (0 = wait it out)")
+    sp.add_argument("--payload-only", action="store_true", help="print only raw payloads on stdout (status on stderr)")
     ss = sub.add_parser("statestore-set")
     ss.add_argument("key")
     ss.add_argument("file", help="value: a file (a data flow dataset is JSON lines)")
     sg = sub.add_parser("statestore-get")
     sg.add_argument("key")
     args = p.parse_args()
+    if not hasattr(args, "payload_only"):
+        args.payload_only = False
+    global payload_out
+    payload_out = sys.stdout
+    if args.payload_only:
+        sys.stdout = sys.stderr
 
     try:
         sock, ok = connect(args)
@@ -279,11 +286,15 @@ def main():
                         i += 2
                     plen, i = read_varint(body, i)
                     msg = body[i + plen:].decode(errors="replace")
-                    try:  # one line per message, even when the sender pretty-prints JSON
-                        msg = json.dumps(json.loads(msg), separators=(",", ":"), sort_keys=True)
-                    except ValueError:
-                        pass
-                    print(f"MESSAGE {topic} {msg}{retained}")
+                    if args.payload_only:  # the raw payload alone on stdout (status lines went to stderr)
+                        payload_out.write(msg + "\n")
+                        payload_out.flush()
+                    else:
+                        try:  # one line per message, even when the sender pretty-prints JSON
+                            msg = json.dumps(json.loads(msg), separators=(",", ":"), sort_keys=True)
+                        except ValueError:
+                            pass
+                        print(f"MESSAGE {topic} {msg}{retained}")
                     seen += 1
                     if qos == 1:
                         sock.sendall(packet(0x40, pid))
