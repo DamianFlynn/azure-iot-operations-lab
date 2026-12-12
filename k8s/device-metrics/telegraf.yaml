@@ -56,7 +56,7 @@ data:
       data_format = "json"
       json_string_fields = ["state"]
       name_override = "house_zigbee"
-      fieldinclude = ["temperature", "humidity", "brightness", "state"]
+      fieldinclude = ["temperature", "humidity", "brightness", "state", "power", "voltage", "energy_today"]
       tagexclude = ["topic"]
       [[inputs.mqtt_consumer.topic_parsing]]
         topic = "zigbee2mqtt/+"

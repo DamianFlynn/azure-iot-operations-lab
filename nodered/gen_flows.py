@@ -95,5 +95,77 @@ flows = [
      "cert": "/certs/tls.crt", "key": "/certs/tls.key", "ca": "/certs/ca.pem", "certname": "", "keyname": "", "caname": "",
      "servername": "lab-external.azure-iot-operations.svc.cluster.local", "verifyservercert": True, "alpnprotocol": ""},
 ]
+
+# --- Part 7 (house step 3): change-only at the edge ---
+# In:  lab/<site>/house/#  (the house broker's Zigbee2MQTT topics, bridged in; retained bridge/devices first)
+# Out: lab/<site>/house-edge/zigbee2mqtt/<name>  the ORIGINAL payload, only when one of its type's mapped values
+#                                                 changed (plugs: downsampled by their data flow instead)
+#      lab/<site>/house-edge/stats                messages and bytes in and out, every 60 s
+CHANGE_ONLY = r"""// Change-only filter for the house stream. The device type comes from the retained zigbee2mqtt/bridge/devices
+// document (by what a device exposes, not its model), so new or renamed devices need no code change.
+// A new device type to filter = one line in FIELDS.
+const FIELDS = {
+  climate: ["temperature", "humidity", "battery"],
+  light: ["state", "brightness", "color_temp", "color_mode"],
+};
+const parts = msg.topic.split("/");
+const rest = parts.slice(3).join("/");
+const base = parts.slice(0, 2).join("/") + "/house-edge/";
+const raw = Buffer.isBuffer(msg.payload) ? msg.payload.toString() : String(msg.payload);
+const st = context.get("st") || {in: 0, out: 0, inB: 0, outB: 0, last: {}, cls: {}, t: Date.now()};
+st.in++; st.inB += raw.length;
+const out = [];
+function emit(topic, payload) { out.push({topic, payload}); st.out++; st.outB += payload.length; }
+function props(e, acc) {
+  if (!e || typeof e !== "object") return acc;
+  if (e.property) acc.add(e.property);
+  (e.features || []).forEach(f => props(f, acc));
+  return acc;
+}
+function classOf(d) {
+  const p = new Set();
+  ((d.definition || {}).exposes || []).forEach(e => props(e, p));
+  if (p.has("local_temperature")) return "trv";
+  if (p.has("power")) return "plug";
+  if (p.has("humidity")) return "climate";
+  if (p.has("brightness")) return "light";
+  return null;
+}
+if (rest === "zigbee2mqtt/bridge/devices") {
+  try { JSON.parse(raw).forEach(d => { st.cls[d.friendly_name] = classOf(d); }); } catch (e) { node.warn("bridge/devices: " + e); }
+} else if (/^zigbee2mqtt\/[^/]+$/.test(rest) && rest !== "zigbee2mqtt/bridge") {
+  const fields = FIELDS[st.cls[rest.split("/")[1]]];
+  if (fields) {
+    let doc = null;
+    try { doc = JSON.parse(raw); } catch (e) { }
+    if (doc) {
+      const key = JSON.stringify(fields.map(k => (doc[k] === undefined ? null : doc[k])));
+      if (st.last[rest] !== key) { st.last[rest] = key; emit(base + rest, raw); }
+    }
+  }
+}
+if (Date.now() - st.t > 60000) {
+  st.t = Date.now();
+  out.push({topic: base + "stats", payload: JSON.stringify({in: st.in, out: st.out, inBytes: st.inB, outBytes: st.outB})});
+}
+context.set("st", st);
+node.status({text: `in ${st.in} / out ${st.out}`});
+return [out];
+"""
+HT = "a1b2c3d4e5f60100"
+flows += [
+    {"id": HT, "type": "tab", "label": "House: change-only", "disabled": False,
+     "info": "Replayed house: forwards Zigbee2MQTT state only when a mapped value changes (part 7)."},
+    {"id": n(0x101), "type": "comment", "z": HT, "name": "REPLAYED house capture: see tools/mqtt_replay.py", "info": "",
+     "x": 230, "y": 40, "wires": []},
+    {"id": n(0x102), "type": "mqtt in", "z": HT, "name": f"lab/{SITE}/house/#", "topic": f"lab/{SITE}/house/#", "qos": "1",
+     "datatype": "utf8", "broker": BRK, "nl": False, "rap": True, "rh": 0, "inputs": 0, "x": 160, "y": 100,
+     "wires": [[n(0x103)]]},
+    {"id": n(0x103), "type": "function", "z": HT, "name": "change-only", "func": CHANGE_ONLY, "outputs": 1,
+     "timeout": 0, "noerr": 0, "initialize": "", "finalize": "", "libs": [], "x": 380, "y": 100, "wires": [[n(0x104)]]},
+    {"id": n(0x104), "type": "mqtt out", "z": HT, "name": "house-edge -> AIO broker", "topic": "", "qos": "1", "retain": "false",
+     "respTopic": "", "contentType": "", "userProps": "", "correl": "", "expiry": "", "broker": BRK,
+     "x": 610, "y": 100, "wires": []},
+]
 json.dump(flows, open(sys.argv[1], "w"), indent=2)
 print("wrote", len(flows), "nodes")

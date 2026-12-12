@@ -121,3 +121,66 @@ scripts/house-delta-count.sh house-zigbee-climate house-zigbee-light house-zigbe
 
 **Result (capture hours 12–18):** climate **+714** (all), light **1,555** (all), unhandled **+0**. Panel 2:
 `grafana/house-step2-lights.png`.
+
+## Step 3: metering plugs, and the volume question
+
+**Learn** (`--cls plug`, 6 plugs, one model): `state, power, current, voltage, energy_today, total_energy` (and month,
+yesterday, output-energy variants) are declared and sent; nine overload settings (access 7) arrive in every message;
+`ac_current_current_value` is sent but not declared. **Disagreement in kind**: `state` and `network_indicator` are
+both declared *binary*, but one arrives as `"ON"/"OFF"` and the other as `true/false`: a schema must follow what is
+sent, not the declared type name.
+
+**The volume.** All six plugs were **off at 0 W for the whole day**, and each still reported every 10 s: together 62 %
+of the house's device messages and 67 % of its bytes, for a voltage that moves by a few tenths of a volt
+(`grafana/house-step3-plugs.png`). Over the day (`tools/house_traffic_stats.py` on the capture, 21.4 h):
+
+| Stream | Raw messages | Raw MB | As the cloud shape, MB | After the edge filter: messages | MB |
+|---|---:|---:|---:|---:|---:|
+| plugs (downsampled to 1/min) | 47,756 | 62.85 | 12.54 | 7,787 | 2.05 |
+| lights (change-only) | 14,301 | 9.58 | 3.36 | 1,212 | 0.28 |
+| climate (change-only) | 2,522 | 1.93 | 0.59 | 876 | 0.20 |
+| TRVs (change-only, step 4) | 9,539 | 18.89 | 3.34 | 1,105 | 0.39 |
+| **per 24 h, all Zigbee and C-Bus** | **85,930** | **104.6** | **22.6** | **12,809** | **3.3** |
+
+Two levers, in this order: projecting each message to its type's cloud shape (drops Zigbee2MQTT's `device` block and
+settings) cuts bytes by 78 %; filtering at the edge cuts messages by 85 % and bytes by a further 85 %.
+
+**Implement the filter, two ways, each where it fits:**
+
+- **Plugs: downsample in the data flow.** A built-in filter can't see the previous message, but it can read the time:
+  keep the report whose `last_seen` second is 00–09 (`str::substring($2, 17, 18) != "0"` drops the rest): one a
+  minute per plug. (`second_of_minute()`, `window` and `throttle` exist in data flow *graphs* only.)
+- **Climate and lights: change-only in Node-RED** (`nodered/`, tab "House: change-only"). Dropping repeats needs the
+  previous value, which a built-in data flow doesn't keep. Node-RED learns each device's type from the retained
+  `bridge/devices`, compares that type's mapped fields with the last message, and republishes the original payload on
+  `lab/<site>/house-edge/...` only on a change. The climate and light flows switch source to that stream (one word
+  each). The gateway role may now read `house/#` and write `house-edge/#`.
+
+**Measured in the lab** (capture hours 18–21.4, plugs, lights and climate replayed at 120x):
+
+| | Raw on the edge broker | Sent on by the edge | Rows in Delta |
+|---|---:|---:|---:|
+| plugs | 8,267 | (downsampled in the flow) | **1,306** (16 %) |
+| lights | 3,804 | **768** (20 %) | +768 |
+| climate | 440 | **174** (40 %) | +174 |
+| unhandled | | | +0 |
+
+**In cost terms** (list prices, EUR, North Europe, read 2026-12-12: Event Hubs Standard ingress EUR 0.0255 per
+million events, throughput unit EUR 0.0273 an hour; ADLS Gen2 hot LRS EUR 0.0201 per GB-month):
+
+- One house: Event Hubs ingress about EUR 0.07 a month raw against EUR 0.01 filtered; the fixed EUR 20 a month per
+  throughput unit dwarfs both. Storage grows by about 3.1 GB a month raw JSON against 0.1 GB (Delta compresses more).
+  For one house, filtering saves cents, not euros.
+- A thousand houses: 2.6 billion events a month raw (EUR 66) against 0.38 billion (EUR 10); 1.2 MB/s raw needs two
+  throughput units, 0.04 MB/s fits in one; storage grows by 3.1 TB a month against 0.1 TB. The point of filtering is
+  the fleet, and a clean signal: 7,787 plug rows a day that say "off" are still 7,787 rows too many.
+
+**What did NOT change:** the bridge, the dataset, the schemas of steps 1–2. Added: the plug table entry (9 lines),
+its flow entry (10 lines), the Node-RED tab, two topics in the gateway rule.
+
+```bash
+scripts/deploy.sh broker-external && scripts/deploy.sh cloud-sinks && scripts/deploy.sh dataflows
+python3 nodered/gen_flows.py nodered/flows.json && scripts/node-red.sh     # or: refresh ConfigMap nodered-flows + restart
+scripts/house-replay.sh run --only zigbee2mqtt/temperature-humidity-,zigbee2mqtt/light-,zigbee2mqtt/plug-power- --start 64800 --end 90000 --speed 120
+scripts/house-watch.sh 'lab/edge01/house/#' 230 & LPORT=18885 scripts/house-watch.sh 'lab/edge01/house-edge/#' 230
+```

@@ -216,7 +216,12 @@ resource authz 'Microsoft.IoTOperations/instances/brokers/authorizations@2026-10
             }
             {
               method: 'Publish'
-              topics: ['lab/{principal.attributes.site}/solar/#']
+              // + part 7 (house step 3): the house stream after the change-only filter (nodered/, "House: change-only")
+              topics: ['lab/{principal.attributes.site}/solar/#', 'lab/{principal.attributes.site}/house-edge/#']
+            }
+            {
+              method: 'Subscribe'
+              topics: ['lab/{principal.attributes.site}/house/#']
             }
           ]
         }

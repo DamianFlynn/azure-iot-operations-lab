@@ -316,6 +316,15 @@ var houseTables = [
     description: 'Lights'
     fields: concat(zigbeeCommon, [f('state', 'string'), f('brightness', 'double'), f('color_temp', 'double'), f('color_mode', 'string')])
   }
+  {
+    // Step 3: plugs with metering (downsampled at the edge to one report a minute).
+    name: 'zigbee-plug'
+    description: 'Plugs with metering'
+    fields: concat(zigbeeCommon, [
+      f('state', 'string'), f('power', 'double'), f('current', 'double'), f('voltage', 'double')
+      f('energy_today', 'double'), f('total_energy', 'double')
+    ])
+  }
 ]
 resource houseContainers 'Microsoft.Storage/storageAccounts/blobServices/containers@2025-01-01' = [for t in houseTables: {
   parent: blobSvc

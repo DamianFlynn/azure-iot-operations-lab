@@ -309,12 +309,15 @@ var zigbeeDataset = [
   }
 ]
 var zigbeeSource = 'lab/+/house/zigbee2mqtt/+'
+// Step 3: the same topics after Node-RED's change-only filter (nodered/, tab "House: change-only"): a message is
+// republished there only when one of its type's mapped values changed.
+var zigbeeEdgeSource = 'lab/+/house-edge/zigbee2mqtt/+'
 var zigbeeFlows = [
   {
-    // Step 1: temperature and humidity sensors, the simplest payload.
+    // Step 1: temperature and humidity sensors, the simplest payload. (Step 3: reads the change-only stream.)
     cls: 'climate'
     table: 'zigbee-climate'
-    source: zigbeeSource
+    source: zigbeeEdgeSource
     drop: '$1 != "climate"'
     fields: ['temperature', 'humidity', 'battery']
   }
@@ -322,9 +325,19 @@ var zigbeeFlows = [
     // Step 2: lights. color_mode is sent but not declared in exposes; kept, it says which of brightness/color_temp means something.
     cls: 'light'
     table: 'zigbee-light'
-    source: zigbeeSource
+    source: zigbeeEdgeSource // step 3: change-only
     drop: '$1 != "light"'
     fields: ['state', 'brightness', 'color_temp', 'color_mode']
+  }
+  {
+    // Step 3: plugs report every 10 s and voltage moves on almost every report, so change-only would keep nearly
+    // all of them. Downsample instead, here in the flow: keep the report whose last_seen second is 00-09, one a
+    // minute per plug, from the raw stream.
+    cls: 'plug'
+    table: 'zigbee-plug'
+    source: zigbeeSource
+    drop: '$1 != "plug" || str::substring($2, 17, 18) != "0"'
+    fields: ['state', 'power', 'current', 'voltage', 'energy_today', 'total_energy']
   }
 ]
 resource houseZigbee 'Microsoft.IoTOperations/instances/dataflowProfiles/dataflows@2026-10-01' = [for z in zigbeeFlows: {
