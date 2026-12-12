@@ -55,6 +55,8 @@ All versions are pinned. Everything is pulled **anonymously**: no registry login
 | dataflows (session 6) | Flow `solar-to-delta` | as the row above | | |
 | broker-external (session 6) | Roles `gateway` (Node-RED publishes) and `metrics` (Telegraf subscribes) | as the broker row | | |
 | (not Bicep) | OpenTelemetry Collector for AIO metrics | Helm chart `open-telemetry/opentelemetry-collector` 0.143.1 with Learn's values | | Learn's manual path; a Kubernetes workload, not an ARM resource |
+| rules | Data flow profile `lab-rules`, data flows, data flow graphs, registry endpoint (`infra/aio/rules.bicep`) | hand-written (`Microsoft.IoTOperations` 2026-10-01); role: AVM `ptn/authorization/resource-role-assignment` 0.1.2 | | Same gap as the broker resources |
+| cloud-rules | Function app (Flex Consumption), its plan, storage and Application Insights (`infra/cloud-rules`) | hand-written; roles: AVM `ptn/authorization/resource-role-assignment` 0.1.2 | | Up for an hour, then deleted: one short file instead of four modules. For anything that stays, use AVM `web/site`, `web/serverfarm`, `storage/storage-account` and `insights/component` |
 | registry | Container registry | AVM `avm/res/container-registry/registry` | 0.13.3 | IVS `ptn/lz/container-registry` 0.3.0 doesn't fit a lab: subscription scope with its own resource group, a forced `CanNotDelete` lock, no outputs, no role-assignment input, and default tags that name a person |
 | registry | Pull identity + federated credential | AVM `user-assigned-identity` | 0.6.0 | |
 | ci | CI identity + two federated credentials | AVM `user-assigned-identity` | 0.6.0 | |

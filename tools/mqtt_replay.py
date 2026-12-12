@@ -108,6 +108,8 @@ def main():
     ap.add_argument("--end", type=float, default=float("inf"), help="last capture second to replay")
     ap.add_argument("--only", help="only topics starting with one of these comma-separated prefixes, e.g. zigbee2mqtt/light-,cbus/")
     ap.add_argument("--virtual-clock", action="store_true", help="rewrite payload last_seen to start + t")
+    ap.add_argument("--clock-base", help="with --virtual-clock: the time that t = 0 stands for, e.g. 2026-12-11T21:00:00Z "
+                    "(default: now), for rules that look at the hour of the day")
     a = ap.parse_args()
 
     rows = sorted((r for p in a.files for r in read_jsonl(p)), key=lambda r: r["t"])
@@ -135,6 +137,8 @@ def main():
         print(f"retained bridge documents published from {a.retained_dir}")
 
     virtual_base = datetime.datetime.now(datetime.timezone.utc)
+    if a.clock_base:
+        virtual_base = datetime.datetime.fromisoformat(a.clock_base.replace("Z", "+00:00")) + datetime.timedelta(seconds=t0_capture)
     clock = 0.0  # replay seconds (after gap collapse), scaled by speed for sleeping
     prev = t0_capture
     for i, r in enumerate(rows):

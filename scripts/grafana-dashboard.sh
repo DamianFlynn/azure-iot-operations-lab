@@ -32,9 +32,10 @@ print(json.dumps({'dashboard': d, 'overwrite': True, 'inputs': [
   python3 -I -c "import json,sys; d=json.load(sys.stdin); print('imported', d.get('uid'), 'aio', d.get('imported'))"
 rm -rf "$tmp"
 render() { # dashboard-uid panel-id file-name [extra query]; the renderer returns an occasional 500, so retry
+  case "$3" in *${ONLY:-}*) ;; *) return 0 ;; esac   # ONLY=automations renders just those panels (about 30 s each)
   for _ in 1 2 3; do
     code=$(curl -sS -o "$out/$3.png" -w "%{http_code}" "${H[@]}" \
-      "$ep/render/d-solo/$1?orgId=1&panelId=$2&width=1000&height=400&from=now-${RANGE:-30m}&to=now&tz=UTC&var-datasource=$ds${4:-}")
+      "$ep/render/d-solo/$1?orgId=1&panelId=$2&width=1000&height=400&from=${FROM:-now-${RANGE:-30m}}&to=${TO:-now}&tz=UTC&var-datasource=$ds${4:-}")
     [ "$code" = 200 ] && break; sleep 5
   done
   echo "render $3: HTTP $code, $(wc -c < "$out/$3.png") bytes, $(file -b "$out/$3.png" | cut -c1-40)"
@@ -54,6 +55,10 @@ done
 # Akri cameras: CAMERA picks one (default: the simulated camera).
 for p in 1 2; do
   RANGE="${CAMERA_RANGE:-45m}" render iotlab-cameras "$p" "${CAMERA:-camera-sim}-panel-$p" "&var-camera=${CAMERA:-camera-sim}"
+done
+# Automations: what each engine did, against the sensor that made it do so.
+for p in 1 2; do
+  RANGE="${RULES_RANGE:-30m}" render iotlab-automations "$p" "automations-panel-$p"
 done
 # The log panels (Azure Monitor datasource, Container insights tables) query at subscription scope through the
 # dashboard's `subscriptionId` textbox. Off by default: their content is raw pod logs, for a private check only.

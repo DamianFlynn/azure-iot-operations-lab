@@ -23,7 +23,7 @@ The lab runs the **Standard** SKU (`az iot ops create --sku Standard`, the CLI d
 | Data flow graphs | at most 2 | fully supported |
 | Akri connectors | supported | supported |
 
-The lab is a single node and the parts built so far use no OPC UA connector and no data flow graph yet, so an Essentials build *should* follow the same steps. That is an inference from the table, not a test. Prices are on the [pricing page](https://azure.microsoft.com/pricing/details/iot-operations/).
+The lab is a single node and uses no OPC UA connector. `docs/automations.md` runs up to four data flow graphs at once, and Essentials allows two; everything else *should* follow the same steps on Essentials. That is an inference from the table, not a test. Prices are on the [pricing page](https://azure.microsoft.com/pricing/details/iot-operations/).
 
 > **This is a lab, not a product.** It is sized, secured and priced for one person learning on their own subscription. In particular:
 >
@@ -59,6 +59,7 @@ The lab is a single node and the parts built so far use no OPC UA connector and 
 | `grafana/` | Dashboards as JSON (edge devices, solar), and rendered panels; the AIO health dashboard is Learn's sample, fetched at a pinned commit |
 | `k8s/observability/` | OpenTelemetry Collector values for Azure IoT Operations metrics (Learn's, with a matching chart pin) |
 | `k8s/node-red/`, `nodered/` | Parts 7 and 8: Node-RED and the SIMULATED Sungrow logger; flows as code (`nodered/gen_flows.py`). See `docs/node-red-sungrow.md` |
+| `rules/`, `infra/aio/rules.bicep`, `operators/houserules/`, `functions/house-rules/`, `infra/cloud-rules/` | Automations: the same two rules in Node-RED, a data flow, a data flow graph, a WASM operator and an Azure Function, measured side by side. See `docs/automations.md` |
 | `legacy/iot-hub-direct-bridge/` | Not deployed: the session 4 IoT Hub evidence, kept for a sidebar |
 | `k8s/`, `containers/` | Kubernetes manifests (registry pull binding, the house broker and the simulated ESP32, the device-metrics exporter) and the images: test image, Node-RED with its Modbus nodes, the Sungrow simulator |
 | `tools/mqtt5_probe.py` | A standard-library MQTT 5 client for the listener tests (no installs on the operator host) |

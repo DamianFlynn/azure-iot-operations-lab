@@ -11,6 +11,9 @@ cd <this repo> && . scripts/lib.sh && assert_lab_subscription
 #     two subscription-scope assignments outlive the resource group: delete them (az role assignment delete / az role definition delete).
 # 0c. VM must be running for steps 1-2 (az vm start -g rg-iot-lab-ne -n vm-iot-lab-ne-edge01)
 
+# 0d. Automations (docs/automations.md): scripts/rules-off.sh removes the rules, the Function with its storage and roles, and
+#     the paid sinks. The images lab/houserules, lab/graph-houserules and lab/houserules-build go with the registry.
+
 # 1. Arc-enabled Kubernetes: removes the agents from the cluster and the connectedClusters resource.
 scripts/arcssh.sh -N -L 16443:127.0.0.1:6443 & T=$!; sleep 15
 HOME=$HOME/iot-lab-work/home $AZ connectedk8s delete -n k3s-iot-lab-edge01 -g rg-iot-lab-ne \

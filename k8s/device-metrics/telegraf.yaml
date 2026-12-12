@@ -88,7 +88,8 @@ data:
       json_string_fields = ["state", "running_state"]
       name_override = "house_zigbee"
       fieldinclude = ["temperature", "humidity", "brightness", "state", "power", "voltage", "energy_today",
-                      "local_temperature", "occupied_heating_setpoint", "running_state", "linkquality"]
+                      "local_temperature", "occupied_heating_setpoint", "running_state", "linkquality",
+                      "illuminance"]  # the last one: the SYNTHETIC light sensor of the house rules (docs/automations.md)
       tagexclude = ["topic"]
       [[inputs.mqtt_consumer.topic_parsing]]
         topic = "zigbee2mqtt/+"
