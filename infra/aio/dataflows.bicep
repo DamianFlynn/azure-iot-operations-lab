@@ -319,7 +319,10 @@ var zigbeeFlows = [
     table: 'zigbee-climate'
     source: zigbeeEdgeSource
     drop: '$1 != "climate"'
-    fields: ['temperature', 'humidity', 'battery']
+    fields: ['temperature', 'humidity', 'battery', 'linkquality']
+    version: '2' // step 5: schema v2 adds linkquality
+    // ...in a new table: the Delta destination doesn't add a column to an existing table (writes to it stopped).
+    container: 'house-zigbee-climate-v2'
   }
   {
     // Step 2: lights. color_mode is sent but not declared in exposes; kept, it says which of brightness/color_temp means something.
@@ -369,7 +372,7 @@ resource houseZigbee 'Microsoft.IoTOperations/instances/dataflowProfiles/dataflo
           schemaRef: 'aio-sr://${schemaNamespace}/lab-house-${z.table}-delta:${z.?version ?? '1'}'
         }
       }
-      { operationType: 'Destination', destinationSettings: { endpointRef: adls.name, dataDestination: 'house-${z.table}' } }
+      { operationType: 'Destination', destinationSettings: { endpointRef: adls.name, dataDestination: z.?container ?? 'house-${z.table}' } }
     ]
   }
 }]
@@ -399,6 +402,61 @@ resource houseUnhandled 'Microsoft.IoTOperations/instances/dataflowProfiles/data
         }
       }
       { operationType: 'Destination', destinationSettings: { endpointRef: adls.name, dataDestination: 'house-zigbee-unhandled' } }
+    ]
+  }
+}
+
+// --- Step 5: two MESSAGE types (not device types): availability and bridge events, each with its own schema ---
+// Availability carries no device block and no timestamp: the label comes from the topic (fixed-length prefix
+// lab/<6-char site>/house/zigbee2mqtt/ = 29 characters, suffix /availability = 13).
+resource houseAvailability 'Microsoft.IoTOperations/instances/dataflowProfiles/dataflows@2026-10-01' = {
+  parent: profile
+  name: 'house-zigbee-availability'
+  extendedLocation: extendedLocation
+  properties: {
+    mode: 'Enabled'
+    operations: [
+      { operationType: 'Source', sourceSettings: { endpointRef: 'default', dataSources: ['lab/+/house/zigbee2mqtt/+/availability'] } }
+      {
+        operationType: 'BuiltInTransformation'
+        builtInTransformationSettings: {
+          map: [
+            { inputs: ['$metadata.topic'], output: 'site', expression: 'str::substring($1, 4, 10)' }
+            { inputs: ['$metadata.topic'], output: 'label', expression: 'str::substring($1, 29, len($1) - 13)' }
+            { inputs: ['state'], output: 'state' }
+            { inputs: ['$metadata.topic'], output: 'sourceTopic' }
+          ]
+          serializationFormat: 'Delta'
+          schemaRef: 'aio-sr://${schemaNamespace}/lab-house-zigbee-availability-delta:1'
+        }
+      }
+      { operationType: 'Destination', destinationSettings: { endpointRef: adls.name, dataDestination: 'house-zigbee-availability' } }
+    ]
+  }
+}
+resource houseBridgeEvent 'Microsoft.IoTOperations/instances/dataflowProfiles/dataflows@2026-10-01' = {
+  parent: profile
+  name: 'house-zigbee-bridge-event'
+  extendedLocation: extendedLocation
+  properties: {
+    mode: 'Enabled'
+    operations: [
+      { operationType: 'Source', sourceSettings: { endpointRef: 'default', dataSources: ['lab/+/house/zigbee2mqtt/bridge/event'] } }
+      {
+        operationType: 'BuiltInTransformation'
+        builtInTransformationSettings: {
+          map: [
+            { inputs: ['$metadata.topic'], output: 'site', expression: 'str::substring($1, 4, 10)' }
+            { inputs: ['type'], output: 'eventType' }
+            { inputs: ['data.ieee_address'], output: 'deviceId' }
+            { inputs: ['data.friendly_name'], output: 'label' }
+            { inputs: ['$metadata.topic'], output: 'sourceTopic' }
+          ]
+          serializationFormat: 'Delta'
+          schemaRef: 'aio-sr://${schemaNamespace}/lab-house-zigbee-bridge-event-delta:1'
+        }
+      }
+      { operationType: 'Destination', destinationSettings: { endpointRef: adls.name, dataDestination: 'house-zigbee-bridge-event' } }
     ]
   }
 }

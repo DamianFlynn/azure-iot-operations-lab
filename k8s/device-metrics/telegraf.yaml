@@ -57,11 +57,31 @@ data:
       json_string_fields = ["state", "running_state"]
       name_override = "house_zigbee"
       fieldinclude = ["temperature", "humidity", "brightness", "state", "power", "voltage", "energy_today",
-                      "local_temperature", "occupied_heating_setpoint", "running_state"]
+                      "local_temperature", "occupied_heating_setpoint", "running_state", "linkquality"]
       tagexclude = ["topic"]
       [[inputs.mqtt_consumer.topic_parsing]]
         topic = "zigbee2mqtt/+"
         tags = "_/device"
+    # Step 5: availability, its own message type: {"state":"online|offline"} per device.
+    [[inputs.mqtt_consumer]]
+      servers = ["tcp://mosquitto.lab-home.svc.cluster.local:1883"]
+      topics = ["zigbee2mqtt/+/availability"]
+      client_id = "telegraf-house-availability"
+      qos = 0
+      data_format = "json"
+      json_string_fields = ["state"]
+      name_override = "house_zigbee_availability"
+      tagexclude = ["topic"]
+      [[inputs.mqtt_consumer.topic_parsing]]
+        topic = "zigbee2mqtt/+/availability"
+        tags = "_/device/_"
+    [[processors.enum]]
+      namepass = ["house_zigbee_availability"]
+      [[processors.enum.mapping]]
+        fields = ["state"]
+        [processors.enum.mapping.value_mappings]
+          online = 1
+          offline = 0
     # Step 2: on/off as a number Prometheus can keep.
     [[processors.enum]]
       namepass = ["house_zigbee"]

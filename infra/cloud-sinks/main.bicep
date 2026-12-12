@@ -335,7 +335,71 @@ var houseTables = [
       f('battery', 'double')
     ])
   }
+  {
+    // Step 5: a message type, not a device type: zigbee2mqtt/<name>/availability = {"state":"online|offline"}, no
+    // device block, no timestamp (the label comes from the topic).
+    name: 'zigbee-availability'
+    description: 'Zigbee2MQTT device availability'
+    fields: [f('site', 'string'), f('label', 'string'), f('state', 'string'), f('sourceTopic', 'string')]
+  }
+  {
+    // Step 5: zigbee2mqtt/bridge/event, e.g. {"type":"device_announce","data":{"friendly_name","ieee_address"}}.
+    name: 'zigbee-bridge-event'
+    description: 'Zigbee2MQTT bridge events'
+    fields: [f('site', 'string'), f('eventType', 'string'), f('deviceId', 'string'), f('label', 'string'), f('sourceTopic', 'string')]
+  }
 ]
+// Step 5: schema evolution. The climate table v2 adds linkquality (radio signal, 0-255), sent in every message but
+// not kept in v1. v1 stays registered, so a flow still on :1 keeps working while the new one moves to :2.
+resource climateSchemaV2 'Microsoft.DeviceRegistry/schemaRegistries/schemas/schemaVersions@2025-10-01' = {
+  parent: houseSchemas[1]
+  name: '2'
+  dependsOn: [houseSchemaV1]
+  properties: {
+    description: 'v2: adds linkquality'
+    schemaContent: string({
+      '$schema': 'Delta/1.0'
+      type: 'object'
+      properties: {
+        type: 'struct'
+        fields: concat(houseTables[1].fields, [f('linkquality', 'double')])
+      }
+    })
+  }
+}
+// ...and where v2 lands. Seen in step 5: the Delta destination does NOT add a column to an existing table. With the
+// flow on :2 and the v1 table as destination, the table got no more commits (the other tables kept committing) and
+// the records waited in the flow's MQTT session; pointed at a new table they were all written, linkquality included.
+// So a version that adds columns gets a new table: container house-zigbee-climate-v2 (the v1 table stays, frozen).
+resource climateV2Container 'Microsoft.Storage/storageAccounts/blobServices/containers@2025-01-01' = {
+  parent: blobSvc
+  name: 'house-zigbee-climate-v2'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+module aioWritesClimateV2 'br/public:avm/ptn/authorization/resource-role-assignment:0.1.2' = {
+  name: 'sinks-aio-blob-house-zigbee-climate-v2'
+  params: {
+    name: guid(climateV2Container.id, 'aio-cloud', roles.blobDataContributor)
+    resourceId: climateV2Container.id
+    principalId: aioCloud.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: roles.blobDataContributor
+    enableTelemetry: false
+  }
+}
+module operatorReadsClimateV2 'br/public:avm/ptn/authorization/resource-role-assignment:0.1.2' = {
+  name: 'sinks-operator-blob-house-zigbee-climate-v2'
+  params: {
+    name: guid(climateV2Container.id, operatorPrincipalId, roles.blobDataReader)
+    resourceId: climateV2Container.id
+    principalId: operatorPrincipalId
+    principalType: 'User'
+    roleDefinitionId: roles.blobDataReader
+    enableTelemetry: false
+  }
+}
 // Step 4: what the cloud may send TO a Zigbee2MQTT device (cmd/<site>/zigbee2mqtt/<device>/set), as a JSON Schema in
 // the same registry. The data flow eventgrid-to-zigbee enforces the same keys and ranges at the edge.
 resource zigbeeCommandSchema 'Microsoft.DeviceRegistry/schemaRegistries/schemas@2025-10-01' = {

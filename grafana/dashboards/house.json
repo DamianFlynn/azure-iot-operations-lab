@@ -57,6 +57,18 @@
         {"refId": "B", "expr": "avg(house_zigbee_local_temperature)", "legendFormat": "avg valve temperature"},
         {"refId": "C", "expr": "avg(house_zigbee_occupied_heating_setpoint)", "legendFormat": "avg setpoint"}
       ]
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "Step 5 - devices online (availability messages) and average link quality",
+      "gridPos": {"x": 0, "y": 18, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"decimals": 0}, "overrides": [
+        {"matcher": {"id": "byFrameRefID", "options": "B"}, "properties": [{"id": "custom.axisPlacement", "value": "right"}, {"id": "min", "value": 0}, {"id": "max", "value": 255}]}
+      ]},
+      "targets": [
+        {"refId": "A", "expr": "sum(last_over_time(house_zigbee_availability_state[24h]))", "legendFormat": "devices online"},
+        {"refId": "B", "expr": "avg(house_zigbee_linkquality)", "legendFormat": "avg link quality (0-255)"}
+      ]
     }
   ]
 }

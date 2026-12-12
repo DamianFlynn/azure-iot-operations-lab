@@ -23,7 +23,7 @@ records what was added, what did not change, the commands, and a check that the 
 
 The alternative, one wide schema for all types, would be one table and one flow, but every new type would change
 that schema (a new version for everyone), every column would be null for most rows, and a mistake in one type's
-mapping would stop all of them: in a Delta flow a record with a field the schema doesn't declare is dropped.
+mapping would reach all of them: in a Delta flow a record with a mapped field of the wrong type is dropped (step 5).
 
 ## Step 0: replay plumbing (no schema yet)
 
@@ -246,3 +246,88 @@ broker (no error anywhere; the AIO broker logs list the bridge's subscriptions o
 among them). Deploy from one place at a time.
 
 **What did NOT change:** the types of steps 1–3, the dataset, the bridge OUT topics.
+
+## Step 5: message types that aren't devices, a schema version 2, and a message that doesn't fit
+
+Zigbee2MQTT publishes more than device state. Two more message types get their own schema and flow, routed by
+topic rather than by the dataset:
+
+| Topic | Payload | Schema / table | Flow |
+|---|---|---|---|
+| `zigbee2mqtt/<name>` | the device's state (steps 1–4) | one per device type | one per type, routed by `deviceClass` from the dataset |
+| `zigbee2mqtt/<name>/availability` | `{"state":"online"}` (retained) | `lab-house-zigbee-availability-delta` (site, label, state) | `house-zigbee-availability`; the label is cut from the topic |
+| `zigbee2mqtt/bridge/event` | `{"type":"device_announce","data":{"friendly_name","ieee_address"}}` | `lab-house-zigbee-bridge-event-delta` (eventType, deviceId, label) | `house-zigbee-bridge-event` |
+| `zigbee2mqtt/bridge/devices` | the device list (retained) | none: it **is** the enrichment dataset | `scripts/house-dataset.sh` |
+
+**Added:** two `houseTables` entries, two flows (26 lines each), a climate schema v2, a container for the v2 table,
+an availability input in Telegraf, panel 5. 162 lines across six files, plus three test scripts.
+
+**The day held less than expected.** The capture has **no** `bridge/event` at all, and its 74 availability messages
+are the retained snapshot at t=0 (70 online, 4 offline): nothing went on or off line that day. So both flows are
+proven with synthetic messages (`scripts/house-events-test.sh`: one valve goes offline, is announced, comes back):
+availability **+2 of 2**, bridge-event **+1 of 1** (`eventType device_announce`, the label right).
+
+**Retained state lands again on every restart.** The availability table has 101 rows for 76 messages: when the
+data flow pod restarted (a redeploy), the flow subscribed again and the broker handed it all 74 retained messages a
+second time. A table of retained state needs de-duplication downstream (or a "latest per device" view).
+
+**Panel 5** (`grafana/house-step5-availability.png`): devices online, 70 (the snapshot), and the average link
+quality. Availability is *state*, sent once and kept retained, while Telegraf forgets a series after 180 s, so the
+panel reads `last_over_time(...[24h])` (and Telegraf had to be restarted to receive the retained snapshot).
+
+### Schema version 2: a new column needs a new table
+
+Every climate message carries `linkquality` (radio signal, 0–255), which v1 didn't keep. v2 adds it:
+`lab-house-zigbee-climate-delta` version 2, registered next to version 1 (a flow still on `:1` keeps working), and
+the climate flow moved to `:2` with one more mapped field.
+
+**What happened:** the Delta destination does not add a column to an existing table. With the flow on `:2` and the
+v1 table as its destination, the v1 table got **no more commits** while the light, plug and valve tables kept
+committing through the full-day replay; the climate records waited in the flow's MQTT session. Pointed at a new
+table (`house-zigbee-climate-v2`, one extra container), **all 736 were written**, `linkquality` filled in every row,
+the oldest carrying timestamps from the replay ~25 minutes earlier. Nothing was lost, but nothing said anything
+either: the flow's provisioning status stayed "Succeeded". (The writer's error, if there was one, went with the pod logs on the
+redeploy: not captured.) So:
+
+- a version that **adds** columns: a new table (here `-v2`), old table frozen, a view or Fabric shortcut over both;
+- a version that only **tightens** (a range, an enum): same table;
+- check a new version by the rows (`scripts/house-delta-stats.sh <table>` reads per-column nulls and min/max from the
+  Delta log), not by the flow's status.
+
+### A message that doesn't fit
+
+`scripts/house-nonconforming-test.sh` sends three climate messages, built from a real one:
+
+| Message | Result |
+|---|---|
+| `"temperature": "warm"` (schema: double) | **dropped**; the flow logs `Cannot parse string source value 'warm' into Float64`. No dead letter: the log line is the only trace |
+| no `humidity` (nullable) | **written**, humidity empty |
+| an extra key `"pressure"` | **written**; the map copies only the schema's keys, so `pressure` never reaches the table |
+
+**Climate rows +2 of 3.** To see the drop: count rows against messages (the edge stats or the broker), or alert on
+that log line (Container insights holds the pod logs). A dead-letter path would need a data flow *graph* or a second
+flow on the same source that keeps what the first one can't parse.
+
+### Three ways a schema comes to exist
+
+| Source | Where the schema comes from | What surprised us |
+|---|---|---|
+| ESPHome (part 3) | **We wrote it**: the firmware names every entity, so the schema is designed before the first message | nothing: the device sends what we said |
+| Sungrow (SIMULATED, parts 8–9) | **The vendor's register map**: addresses, scale factors and units are fixed in a PDF, the schema transcribes it | scale and signedness are the bugs, not the field list |
+| Zigbee2MQTT (this page) | **Learned**: `exposes` in `bridge/devices` says what a model *can* send; the capture says what it *does* send | they disagree for every type (undeclared keys sent, declared keys never sent, a numeric sent as a string), and models in one class differ, so all fields are nullable |
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Full day, compressed (`--speed 60 --collapse-gaps 60 --only zigbee2mqtt/`) | 74,196 messages, 87.6 MB in 21.6 min. Delta: climate 160 (v1) + 716 (v2) = **876**, light +1,202, plug +7,850, valve +1,101, unhandled +0. `house_traffic_stats.py` predicted 876, 1,212, 7,787 and 1,105 from the capture alone |
+| Ten capture minutes at **original timing** (`--speed 1 --start 36000 --end 36600`) | 577 messages in 596 s; light +6, plug +60, valve +37, climate v2 +20 (change-only), unhandled +0 |
+| New types | availability +2 of 2, bridge-event +1 of 1 (synthetic) |
+| v2 | 736 rows in the v2 table, `linkquality` in every one |
+
+**Trap: a flow pointing at a deleted endpoint blocks every new flow.** `sinks-off.sh` deleted the Event Grid endpoint
+but not the step 4 command flow that uses it. The operator then failed to reconcile the whole profile (`dataflowendpoints
+"eventgrid" not found`, once a minute in the operator log) and the two new flows were created, showed "Succeeded",
+and never ran. Deleting the stale flow fixed it within a minute; `sinks-off.sh` now deletes the command flows too.
+
+**What did NOT change:** the light, plug and valve flows and tables, the dataset, the bridge, Node-RED.

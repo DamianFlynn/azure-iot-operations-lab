@@ -9,7 +9,10 @@ set -euo pipefail
 assert_lab_subscription
 SECONDS=0
 I="/subscriptions/$LAB_SUBSCRIPTION_ID/resourceGroups/$LAB_RG/providers/Microsoft.IoTOperations/instances/${AIO_INSTANCE_NAME:-aio-iot-lab-ne}"
-for f in edge-to-eventhubs eventhubs-to-edge edge-to-eventgrid eventgrid-to-edge; do
+# Every flow that names an endpoint deleted below MUST be in this list: a flow left pointing at a missing endpoint makes
+# the operator fail to reconcile the whole profile, and NEW flows in it are then never loaded (no error on the flow).
+for f in edge-to-eventhubs eventhubs-to-edge edge-to-eventgrid eventgrid-to-edge \
+         eventgrid-to-zigbee eventgrid-to-cbus eventgrid-to-cbus-level; do
   "$AZ" resource delete --ids "$I/dataflowProfiles/lab-cloud/dataflows/$f" --api-version 2026-10-01 2>/dev/null && echo "deleted flow $f" || true
 done
 for e in eventhubs eventgrid; do
