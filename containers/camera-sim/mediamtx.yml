@@ -1,0 +1,37 @@
+# RTSP only, read by anyone in the cluster, published only from inside the pod.
+logLevel: info
+rtsp: yes
+rtspTransports: [tcp, udp]
+rtspAddress: :8554
+rtmp: no
+hls: no
+webrtc: no
+srt: no
+moq: no
+api: no
+authInternalUsers:
+  - user: any
+    pass:
+    ips: []
+    permissions:
+      - action: read
+  - user: any
+    pass:
+    ips: ['127.0.0.1', '::1']
+    permissions:
+      - action: publish
+paths:
+  main:
+    runOnInit: >
+      ffmpeg -v error -re -f lavfi -i testsrc2=size=1280x720:rate=10
+      -vf "drawtext=fontfile=/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf:text='SIMULATED CAMERA main':fontsize=48:fontcolor=white:box=1:boxcolor=black@0.7:boxborderw=12:x=(w-tw)/2:y=h-120"
+      -c:v libx264 -profile:v baseline -preset ultrafast -tune zerolatency -g 10 -b:v 1500k -pix_fmt yuv420p
+      -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/main
+    runOnInitRestart: yes
+  sub:
+    runOnInit: >
+      ffmpeg -v error -re -f lavfi -i testsrc2=size=640x360:rate=5
+      -vf "drawtext=fontfile=/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf:text='SIMULATED CAMERA sub':fontsize=26:fontcolor=white:box=1:boxcolor=black@0.7:boxborderw=8:x=(w-tw)/2:y=h-60"
+      -c:v libx264 -profile:v baseline -preset ultrafast -tune zerolatency -g 5 -b:v 400k -pix_fmt yuv420p
+      -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/sub
+    runOnInitRestart: yes

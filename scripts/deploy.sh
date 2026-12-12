@@ -51,6 +51,11 @@ case "$layer" in
     args=(deployment group --resource-group "$LAB_RG" --name "dataflows-$stamp"
           --template-file "$root/infra/aio/dataflows.bicep"
           --parameters enableEventHubs="${LAB_EVENTHUBS:-false}" enableEventGrid="${LAB_EVENTGRID:-false}") ;;
+  cameras)
+    # Akri connector templates, the simulated camera and its assets. Edge online, `az iot ops enable-rsync` once,
+    # and the claim in k8s/camera-sim/media-pvc.yaml applied.
+    args=(deployment group --resource-group "$LAB_RG" --name "cameras-$stamp"
+          --template-file "$root/infra/aio/cameras.bicep") ;;
   registry)
     issuer=$("$AZ" connectedk8s show -g "$LAB_RG" -n "$LAB_CLUSTER" --query oidcIssuerProfile.issuerUrl -o tsv)
     args=(deployment group --resource-group "$LAB_RG" --name "reg-$stamp"
@@ -61,7 +66,7 @@ case "$layer" in
           --template-file "$root/infra/ci/main.bicep"
           --parameters githubRepository="${GITHUB_REPOSITORY:?set GITHUB_REPOSITORY=owner/repo}"
                        githubOwnerId="${GITHUB_OWNER_ID:-}" githubRepositoryId="${GITHUB_REPOSITORY_ID:-}") ;;
-  *) echo "usage: $0 landing-zone|lab|arc-ssh|monitoring|aio-deps|broker-external|dataflows|cloud-sinks|registry|ci [--what-if-only]" >&2; exit 2 ;;
+  *) echo "usage: $0 landing-zone|lab|arc-ssh|monitoring|aio-deps|broker-external|dataflows|cameras|cloud-sinks|registry|ci [--what-if-only]" >&2; exit 2 ;;
 esac
 echo "== what-if $layer ($stamp)"
 "$AZ" "${args[0]}" "${args[1]}" what-if "${args[@]:2}" 2>&1 | sed -e "s/\x1b\[[0-9;]*m//g" || true

@@ -1,0 +1,75 @@
+# SIMULATED camera for the Akri connectors (scripts/camera-sim.sh). Two containers from one image:
+#  - video: MediaMTX, rtsp://camera-sim.lab-apps.svc.cluster.local:8554/main and /sub (a generated test pattern)
+#  - onvif: containers/camera-sim/onvif_sim.py, device service on port 8000, motion every 30 s, tamper every 5 min
+# No credentials: ClusterIP only, lab only.
+apiVersion: acrpull.microsoft.com/v1beta2
+kind: AcrPullBinding
+metadata:
+  name: camera-sim
+  namespace: lab-apps
+spec:
+  acr:
+    environment: PublicCloud
+    server: ${ACR_SERVER}
+    scope: repository:lab/camera-sim:pull
+  auth:
+    workloadIdentity:
+      serviceAccountRef: acr-pull
+  serviceAccountName: acr-pull
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: camera-sim
+  namespace: lab-apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: camera-sim}
+  template:
+    metadata:
+      labels: {app: camera-sim}
+    spec:
+      serviceAccountName: acr-pull
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: video
+          image: ${ACR_SERVER}/lab/camera-sim:${CAMERA_SIM_TAG}
+          ports: [{name: rtsp, containerPort: 8554}]
+          readinessProbe:
+            tcpSocket: {port: rtsp}
+          resources:
+            requests: {cpu: 200m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+        - name: onvif
+          image: ${ACR_SERVER}/lab/camera-sim:${CAMERA_SIM_TAG}
+          command: ["python3", "-u", "-I", "/app/onvif_sim.py"]
+          env:
+            - {name: CAMERA_HOST, value: camera-sim.lab-apps.svc.cluster.local}
+          ports: [{name: onvif, containerPort: 8000}]
+          readinessProbe:
+            httpGet: {path: /healthz, port: onvif}
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: camera-sim
+  namespace: lab-apps
+spec:
+  selector: {app: camera-sim}
+  ports:
+    - {name: rtsp, port: 8554, targetPort: rtsp}
+    - {name: onvif, port: 8000, targetPort: onvif}

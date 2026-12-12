@@ -35,7 +35,7 @@ jobs:
           az bicep install
           for f in infra/landing-zone/main.bicep infra/lab/main.bicep infra/lab/arc-ssh.bicep \
                    infra/monitoring/main.bicep infra/aio/main.bicep infra/aio/broker-external.bicep \
-                   infra/registry/main.bicep infra/cloud-sinks/main.bicep infra/aio/dataflows.bicep infra/ci/main.bicep; do
+                   infra/registry/main.bicep infra/cloud-sinks/main.bicep infra/aio/dataflows.bicep infra/aio/cameras.bicep infra/ci/main.bicep; do
             echo "::group::$f"; az bicep build --file "$f" --stdout > /dev/null; echo "::endgroup::"
           done
 
@@ -83,8 +83,9 @@ jobs:
           if [ "$k8s" = "Connected" ]; then
             wi group what-if -g "$RESOURCE_GROUP" --template-file infra/aio/broker-external.bicep
             wi group what-if -g "$RESOURCE_GROUP" --template-file infra/aio/dataflows.bicep
+            wi group what-if -g "$RESOURCE_GROUP" --template-file infra/aio/cameras.bicep
           else
-            echo "::warning::Cluster $CLUSTER is '$k8s': skipped the broker-external and dataflows what-if (they need the edge online)."
+            echo "::warning::Cluster $CLUSTER is '$k8s': skipped the broker-external, dataflows and cameras what-if (they need the edge online)."
           fi
           # Paid sinks (Event Hubs, Event Grid) stay off in CI: their switches default to false.
           wi group what-if -g "$RESOURCE_GROUP" --template-file infra/cloud-sinks/main.bicep \
@@ -142,6 +143,7 @@ jobs:
           if [ "$k8s" = "Connected" ]; then
             az deployment group create -g "$RESOURCE_GROUP" --name "broker-ext-$RUN" --template-file infra/aio/broker-external.bicep --query "$q" -o json
             az deployment group create -g "$RESOURCE_GROUP" --name "dataflows-$RUN" --template-file infra/aio/dataflows.bicep --query "$q" -o json
+            az deployment group create -g "$RESOURCE_GROUP" --name "cameras-$RUN" --template-file infra/aio/cameras.bicep --query "$q" -o json
           else
-            echo "::warning::Cluster $CLUSTER is '$k8s': skipped broker-external and dataflows. Re-run with the edge server online."
+            echo "::warning::Cluster $CLUSTER is '$k8s': skipped broker-external, dataflows and cameras. Re-run with the edge server online."
           fi

@@ -55,6 +55,7 @@ The lab is a single node and the parts built so far use no OPC UA connector and 
 | `infra/registry/` | Container registry (Basic, no admin user, no anonymous pull) and the pull identity federated to a cluster service account |
 | `infra/cloud-sinks/` | The cloud ends of the data flows: Delta container + schema (always), Event Hubs and Event Grid MQTT (switches, off by default) |
 | `infra/aio/dataflows.bicep` | Data flow profile, endpoints (managed identity) and flows, with a transform |
+| `infra/aio/cameras.bicep`, `containers/camera-sim/`, `k8s/camera-sim/` | Akri connectors for ONVIF and media, and a SIMULATED camera for them. See `docs/akri-cameras.md` |
 | `grafana/` | Dashboards as JSON (edge devices, solar), and rendered panels; the AIO health dashboard is Learn's sample, fetched at a pinned commit |
 | `k8s/observability/` | OpenTelemetry Collector values for Azure IoT Operations metrics (Learn's, with a matching chart pin) |
 | `k8s/node-red/`, `nodered/` | Parts 7 and 8: Node-RED and the SIMULATED Sungrow logger; flows as code (`nodered/gen_flows.py`). See `docs/node-red-sungrow.md` |
@@ -118,6 +119,12 @@ scripts/aio-observability.sh
 # parts 7 and 8 - Node-RED and the SIMULATED Sungrow logger
 scripts/deploy.sh broker-external && scripts/deploy.sh cloud-sinks && scripts/deploy.sh dataflows
 scripts/node-red.sh                                    # certs, images, secrets, Node-RED + simulator, Telegraf
+# cameras through the Akri connectors (docs/akri-cameras.md)
+az iot ops enable-rsync -n aio-iot-lab-ne -g rg-iot-lab-ne
+scripts/camera-sim.sh                                  # SIMULATED camera: image, pod
+kubectl apply -f k8s/camera-sim/media-pvc.yaml         # edge volume for snapshots and clips
+scripts/deploy.sh cameras                              # connector templates, devices, assets
+scripts/camera-watch.sh camera-sim 70                  # events on the broker
 # Grafana for a screenshot session only
 scripts/grafana-on.sh && scripts/grafana-dashboard.sh && scripts/grafana-off.sh
 scripts/cost.sh                                        # at the start and end of every session
