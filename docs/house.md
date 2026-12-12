@@ -1,4 +1,4 @@
-# The replayed house: Zigbee2MQTT and C-Bus, one device type at a time (series part 6)
+# The replayed house: Zigbee2MQTT and C-Bus, one device type at a time (series parts 9 and 10)
 
 The house's own MQTT traffic was captured for a day (Zigbee2MQTT and the C-Bus bridge cbus2-mqtt, read-only) and
 is **replayed** into the lab's house-broker stand-in, which is bridged to the Azure IoT Operations broker as in part
@@ -45,7 +45,7 @@ scripts/house-replay.sh run --start 0 --end 600 --speed 10   # ten capture minut
 scripts/house-dataset.sh
 ```
 
-## Step 1: the first device type, temperature and humidity sensors (post A ends here)
+## Step 1: the first device type, temperature and humidity sensors (part 9 ends here)
 
 **Learn the schema** from the two places the house describes it (`tools/z2m_schema_learn.py <bridge-devices.json>
 <capture> --cls climate`): what the devices *declare* in `exposes`, and what they *send*.
@@ -86,7 +86,7 @@ Dashboard panel 1: `grafana/house-step1-temperatures.png` (six capture hours com
 
 ---
 
-*Part 7 starts here: growing the environment.*
+*Part 10 starts here: growing the environment.*
 
 ## Step 2: a second device type joins, lights
 
@@ -312,8 +312,8 @@ flow on the same source that keeps what the first one can't parse.
 
 | Source | Where the schema comes from | What surprised us |
 |---|---|---|
-| ESPHome (part 3) | **We wrote it**: the firmware names every entity, so the schema is designed before the first message | nothing: the device sends what we said |
-| Sungrow (SIMULATED, parts 8–9) | **The vendor's register map**: addresses, scale factors and units are fixed in a PDF, the schema transcribes it | scale and signedness are the bugs, not the field list |
+| ESPHome (part 5) | **We wrote it**: the firmware names every entity, so the schema is designed before the first message | nothing: the device sends what we said |
+| Sungrow (SIMULATED, part 8) | **The vendor's register map**: addresses, scale factors and units are fixed in a PDF, the schema transcribes it | scale and signedness are the bugs, not the field list |
 | Zigbee2MQTT (this page) | **Learned**: `exposes` in `bridge/devices` says what a model *can* send; the capture says what it *does* send | they disagree for every type (undeclared keys sent, declared keys never sent, a numeric sent as a string), and models in one class differ, so all fields are nullable |
 
 ### Checks

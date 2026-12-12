@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Part 7 (house step 4): cloud to device, proven end to end. Needs Event Grid on (LAB_EVENTGRID=true for cloud-sinks
+# Part 10 (house step 4): cloud to device, proven end to end. Needs Event Grid on (LAB_EVENTGRID=true for cloud-sinks
 # and dataflows, with LAB_EG_PROBE_THUMB) and the SIMULATED responder running (k8s/home-broker/house-sim.yaml).
 #  1. correlation: a command in Event Grid -> AIO -> bridge -> responder; the state echo comes back up; latency.
 #  2. the edge's gate: an out-of-range value is dropped by the data flow; an unknown key is stripped.

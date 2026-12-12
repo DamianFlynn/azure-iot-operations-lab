@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Part 7: what the newest commits of one house Delta table hold, column by column, from the _delta_log stats only
+# Part 10: what the newest commits of one house Delta table hold, column by column, from the _delta_log stats only
 # (rows, nulls, min, max per data file). Answers "did the new column arrive?" without Spark or a parquet reader.
 #   scripts/house-delta-stats.sh <table> [last-N-commits, default 1] [column ...]
 set -euo pipefail

@@ -1,4 +1,4 @@
-# Part 7/8: Node-RED and the SIMULATED Sungrow logger, both in lab-apps, both pulled from the lab registry by workload
+# Parts 7 and 8: Node-RED and the SIMULATED Sungrow logger, both in lab-apps, both pulled from the lab registry by workload
 # identity (msi-acrpull, service account acr-pull from k8s/registry-pull). ${ACR_SERVER} is filled by scripts/node-red.sh.
 #  - Node-RED: our image (official base + Modbus nodes baked in), PVC for /data, flows shipped as code (ConfigMap
 #    nodered-flows, copied into /data at every start: the repo wins over edits made in the editor), admin login from

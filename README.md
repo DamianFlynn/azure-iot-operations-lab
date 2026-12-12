@@ -8,7 +8,15 @@ This is the reference code for the **Azure IoT Operations at the edge** blog ser
 4. A broker listener for clients outside the cluster: TLS, X.509 and service-account-token authentication, an authorization policy.
 5. The house's own MQTT world (Mosquitto, Home Assistant, ESPHome devices) meets the edge broker: a Mosquitto stand-in bridged to that listener, with a simulated ESPHome device.
 6. Data flows from the edge broker to the cloud and back (Event Hubs, Delta on ADLS Gen2, Event Grid MQTT), and device graphs in Grafana. See `docs/dataflows.md`.
-7. The later parts, as the series goes on.
+7. Node-RED at the edge, as a gateway. See `docs/node-red-sungrow.md`.
+8. A (simulated) Sungrow inverter over Modbus TCP, through Node-RED. Same page.
+9. A replayed house speaking Zigbee2MQTT: the first device type. See `docs/house.md`, steps 0 and 1.
+10. That house grows: more device types, commands, a second schema version, C-Bus. Same page, steps 2 to 6.
+11. Cameras through the Akri connectors. See `docs/akri-cameras.md`.
+12. The data in Power BI and Fabric. See `docs/enterprise-analytics.md`.
+13. Smart logic: where automations should live. See `docs/automations.md`.
+
+The numbers are the parts of the series.
 
 ### Standard, as built (and what Essentials would change)
 
@@ -122,12 +130,15 @@ scripts/aio-observability.sh
 # parts 7 and 8 - Node-RED and the SIMULATED Sungrow logger
 scripts/deploy.sh broker-external && scripts/deploy.sh cloud-sinks && scripts/deploy.sh dataflows
 scripts/node-red.sh                                    # certs, images, secrets, Node-RED + simulator, Telegraf
-# cameras through the Akri connectors (docs/akri-cameras.md)
+# parts 9 and 10 - the replayed house: docs/house.md
+# part 11 - cameras through the Akri connectors (docs/akri-cameras.md)
 az iot ops enable-rsync -n aio-iot-lab-ne -g rg-iot-lab-ne
 scripts/camera-sim.sh                                  # SIMULATED camera: image, pod
 kubectl apply -f k8s/camera-sim/media-pvc.yaml         # edge volume for snapshots and clips
 scripts/deploy.sh cameras                              # connector templates, devices, assets
 scripts/camera-watch.sh camera-sim 70                  # events on the broker
+# part 12 - Power BI and Fabric: docs/enterprise-analytics.md
+# part 13 - automations: docs/automations.md
 # Grafana for a screenshot session only
 scripts/grafana-on.sh && scripts/grafana-dashboard.sh && scripts/grafana-off.sh
 scripts/cost.sh                                        # at the start and end of every session

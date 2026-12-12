@@ -1,4 +1,4 @@
-// Part 5/8: the cloud ends of the Azure IoT Operations data flows (lab session 5).
+// Part 6: the cloud ends of the Azure IoT Operations data flows (lab session 5).
 // Free or near-free parts are always on; the paid ones sit behind switches that default to OFF, so CI (which
 // deploys with defaults) never creates them. Turn them on for a test session, then off + scripts/sinks-off.sh.
 //  - always: container `telemetry` (Delta tables) in the existing ADLS Gen2 account (the schema-registry account,
@@ -297,7 +297,7 @@ resource solarSchemaV2 'Microsoft.DeviceRegistry/schemaRegistries/schemas/schema
   }
 }
 
-// --- Part 6: the replayed house (docs/house.md). One Delta table and one schema per device type ---
+// --- Parts 9 and 10: the replayed house (docs/house.md). One Delta table and one schema per device type ---
 // A new device type = one more entry in houseTables; nothing else here changes.
 func f(name string, type string) object => { name: name, type: type, nullable: true, metadata: {} }
 // Shared by every Zigbee2MQTT type. Identity: deviceId = IEEE address, label = friendly name.
@@ -485,7 +485,7 @@ resource houseSchemas 'Microsoft.DeviceRegistry/schemaRegistries/schemas@2025-10
   name: 'lab-house-${t.name}-delta'
   properties: {
     displayName: 'Lab house: ${t.description} (Delta)'
-    description: 'Replayed house capture (part 6). ${t.description}.'
+    description: 'Replayed house capture (parts 9 and 10). ${t.description}.'
     format: 'Delta/1.0'
     schemaType: 'MessageSchema'
   }

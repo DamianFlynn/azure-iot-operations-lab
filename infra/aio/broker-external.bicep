@@ -70,7 +70,7 @@ resource authn 'Microsoft.IoTOperations/instances/brokers/authentications@2026-1
                 site: site
               }
             }
-            // Part 7/8: Node-RED, the site gateway that polls the (simulated) inverter over Modbus and publishes it.
+            // Parts 7 and 8: Node-RED, the site gateway that polls the (simulated) inverter over Modbus and publishes it.
             nodered: {
               subject: 'CN = nodered'
               attributes: {
@@ -78,7 +78,7 @@ resource authn 'Microsoft.IoTOperations/instances/brokers/authentications@2026-1
                 site: site
               }
             }
-            // Part 7/8: the Telegraf exporter that turns solar telemetry into Prometheus metrics (subscribe only).
+            // Parts 7 and 8: the Telegraf exporter that turns solar telemetry into Prometheus metrics (subscribe only).
             telegraf: {
               subject: 'CN = telegraf'
               attributes: {
@@ -158,7 +158,7 @@ resource authz 'Microsoft.IoTOperations/instances/brokers/authorizations@2026-10
               topics: [
                 'lab/{principal.attributes.site}/home/+/+/+/state'
                 'lab/{principal.attributes.site}/home/+/status'
-                // Part 6 (house, step 0): Zigbee2MQTT topics as the house publishes them
+                // Part 9 (house, step 0): Zigbee2MQTT topics as the house publishes them
                 'lab/{principal.attributes.site}/house/zigbee2mqtt/#'
                 // Step 6: C-Bus (cbus2-mqtt) state and trigger events
                 'lab/{principal.attributes.site}/house/cbus/#'
@@ -210,7 +210,7 @@ resource authz 'Microsoft.IoTOperations/instances/brokers/authorizations@2026-10
           ]
         }
         {
-          // Part 7/8: the gateway (Node-RED) publishes only under its site's solar tree; client id = CN.
+          // Parts 7 and 8: the gateway (Node-RED) publishes only under its site's solar tree; client id = CN.
           principals: {
             attributes: [
               {
@@ -225,7 +225,7 @@ resource authz 'Microsoft.IoTOperations/instances/brokers/authorizations@2026-10
             }
             {
               method: 'Publish'
-              // + part 7 (house step 3): the house stream after the change-only filter (nodered/, "House: change-only")
+              // + part 10 (house step 3): the house stream after the change-only filter (nodered/, "House: change-only")
               // + automations (docs/automations.md): commands to the two devices its rules drive, by name, no wildcard
               topics: [
                 'lab/{principal.attributes.site}/solar/#'
@@ -241,7 +241,7 @@ resource authz 'Microsoft.IoTOperations/instances/brokers/authorizations@2026-10
           ]
         }
         {
-          // Part 7/8: the metrics exporter (Telegraf) only subscribes; client id = CN.
+          // Parts 7 and 8: the metrics exporter (Telegraf) only subscribes; client id = CN.
           principals: {
             attributes: [
               {

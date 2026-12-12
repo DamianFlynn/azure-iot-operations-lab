@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Part 7 (house step 5): what happens to a message that does not fit its schema? Three climate messages, built in the
+# Part 10 (house step 5): what happens to a message that does not fit its schema? Three climate messages, built in the
 # replay pod from a real one in the capture (same device block, so the dataset lookup matches), published on the
 # house-broker stand-in:
 #   wrong-type   "temperature": "warm"      (schema: double)

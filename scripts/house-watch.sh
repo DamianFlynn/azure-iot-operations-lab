@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Part 6: count what arrives on the AIO broker under a topic filter for a while (SAT reader, role reader), grouped by
+# Parts 9 and 10: count what arrives on the AIO broker under a topic filter for a while (SAT reader, role reader), grouped by
 # device type (the friendly-name prefix) or topic family. Used at every step to show what flows.
 #   scripts/house-watch.sh [filter] [seconds]      default: lab/edge01/house/# for 60 s
 set -euo pipefail

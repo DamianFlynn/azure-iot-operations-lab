@@ -26,7 +26,7 @@ data:
       [[inputs.mqtt_consumer.topic_parsing]]
         topic = "+/sensor/+/state"
         tags = "node/_/sensor/_"
-    # Part 7/8: solar telemetry from the AIO broker (Node-RED publishes the SIMULATED Sungrow logger), X.509 as
+    # Parts 7 and 8: solar telemetry from the AIO broker (Node-RED publishes the SIMULATED Sungrow logger), X.509 as
     # CN=telegraf (role=metrics: subscribe to lab/<site>/solar/# only), server certificate verified.
     #   sungrow_current_power_w{site="edge01", inverter="sungrow-sim"} 138973
     [[inputs.mqtt_consumer]]
@@ -76,7 +76,7 @@ data:
         out.time = metric.time
         return out
     '''
-    # Part 6: the REPLAYED house on the house-broker stand-in, Zigbee2MQTT JSON as it is. Each device type adds its
+    # Parts 9 and 10: the REPLAYED house on the house-broker stand-in, Zigbee2MQTT JSON as it is. Each device type adds its
     # fields to fieldinclude (step 1: climate sensors).
     #   house_zigbee_temperature{device="temperature-humidity-05"} 18.9
     [[inputs.mqtt_consumer]]

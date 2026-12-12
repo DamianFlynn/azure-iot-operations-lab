@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Part 7 (house step 5): the two non-device message types, proven with SYNTHETIC messages (the 24 h capture holds no
+# Part 10 (house step 5): the two non-device message types, proven with SYNTHETIC messages (the 24 h capture holds no
 # bridge/event at all, and its availability messages are only the retained "online" snapshot at t=0):
 #   zigbee2mqtt/<device>/availability   {"state":"offline"} then {"state":"online"} 4 s later (retained, as Zigbee2MQTT does)
 #   zigbee2mqtt/bridge/event            {"type":"device_announce","data":{...}} for the same device (its address is read

@@ -1,4 +1,4 @@
-# Part 6 (session 7): next to the house-broker stand-in, a pod that hosts the replay (tools/mqtt_replay.py, started
+# Parts 9 and 10 (session 7): next to the house-broker stand-in, a pod that hosts the replay (tools/mqtt_replay.py, started
 # by scripts/house-replay.sh with kubectl exec) and, from step 4, runs the SIMULATED Zigbee2MQTT command responder
 # (tools/z2m_responder.py) as its main process. It talks only to mosquitto.lab-home (the lab stand-in, no real
 # bridge behind it). The capture files are copied in

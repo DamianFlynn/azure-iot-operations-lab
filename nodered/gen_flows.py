@@ -96,7 +96,7 @@ flows = [
      "servername": "lab-external.azure-iot-operations.svc.cluster.local", "verifyservercert": True, "alpnprotocol": ""},
 ]
 
-# --- Part 7 (house step 3): change-only at the edge ---
+# --- Part 10 (house step 3): change-only at the edge ---
 # In:  lab/<site>/house/#  (the house broker's Zigbee2MQTT topics, bridged in; retained bridge/devices first)
 # Out: lab/<site>/house-edge/zigbee2mqtt/<name>  the ORIGINAL payload, only when one of its type's mapped values
 #                                                 changed (plugs: downsampled by their data flow instead)
@@ -184,7 +184,7 @@ return [out];
 HT = "a1b2c3d4e5f60100"
 flows += [
     {"id": HT, "type": "tab", "label": "House: change-only", "disabled": False,
-     "info": "Replayed house: forwards Zigbee2MQTT state only when a mapped value changes, and C-Bus changes and events as records (part 7)."},
+     "info": "Replayed house: forwards Zigbee2MQTT state only when a mapped value changes, and C-Bus changes and events as records (part 10)."},
     {"id": n(0x101), "type": "comment", "z": HT, "name": "REPLAYED house capture: see tools/mqtt_replay.py", "info": "",
      "x": 230, "y": 40, "wires": []},
     {"id": n(0x102), "type": "mqtt in", "z": HT, "name": f"lab/{SITE}/house/#", "topic": f"lab/{SITE}/house/#", "qos": "1",

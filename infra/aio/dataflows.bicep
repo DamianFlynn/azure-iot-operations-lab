@@ -1,4 +1,4 @@
-// Part 5/8: Azure IoT Operations data flows from the edge broker to the cloud and back (lab session 5).
+// Part 6: Azure IoT Operations data flows from the edge broker to the cloud and back (lab session 5).
 // Learn, read 2026-12-10: Create a data flow (2026-09-17), Configure data flow endpoints (2026-11-11),
 // MQTT endpoints (2026-09-17), destinations and schemas (2026-11-11).
 //
@@ -285,7 +285,7 @@ resource solarEnriched 'Microsoft.IoTOperations/instances/dataflowProfiles/dataf
   }
 }
 
-// --- Part 6: the replayed house, Zigbee2MQTT's schema taken AS IT IS (docs/house.md) ---
+// --- Parts 9 and 10: the replayed house, Zigbee2MQTT's schema taken AS IT IS (docs/house.md) ---
 // Every type reads the same topic, lab/<site>/house/zigbee2mqtt/<friendly name>, looks the device up in the dataset
 // lab_z2m_devices (built from the retained bridge/devices by scripts/house-dataset.sh: IEEE address, friendly
 // name, model, vendor, type from `exposes`) and keeps only its own type. A new type = one entry in zigbeeFlows.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Part 7 (house step 6): a C-Bus group command from the cloud. Needs Event Grid on (LAB_EVENTGRID=true for cloud-sinks
+# Part 10 (house step 6): a C-Bus group command from the cloud. Needs Event Grid on (LAB_EVENTGRID=true for cloud-sinks
 # and dataflows, with LAB_EG_PROBE_THUMB) and the SIMULATED responder (k8s/home-broker/house-sim.yaml).
 #   cmd/<site>/cbus/<group>/set ON          -> ... -> cbus/light/cbus2-mqtt/<group>/set on the house broker
 #   cmd/<site>/cbus/<group>/brightness/set 40

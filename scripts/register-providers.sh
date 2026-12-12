@@ -11,7 +11,7 @@ PROVIDERS=(
   Microsoft.Kubernetes Microsoft.KubernetesConfiguration Microsoft.ExtendedLocation
   # Azure IoT Operations
   Microsoft.IoTOperations Microsoft.DeviceRegistry Microsoft.SecretSyncController
-  # IoT Hub (part 5) and Event Hubs (part 8)
+  # IoT Hub (the legacy aside of part 5) and Event Hubs (part 6)
   Microsoft.Devices Microsoft.EventHub
   # Monitoring
   Microsoft.Monitor Microsoft.Dashboard Microsoft.Insights Microsoft.OperationalInsights Microsoft.AlertsManagement

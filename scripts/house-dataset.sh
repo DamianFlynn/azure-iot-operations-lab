@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Part 6 (session 7): Zigbee2MQTT's retained bridge/devices document -> the enrichment dataset lab_z2m_devices.
+# Part 9 (session 7): Zigbee2MQTT's retained bridge/devices document -> the enrichment dataset lab_z2m_devices.
 # Reads the document as the edge sees it (retained on the AIO broker under lab/<site>/house/zigbee2mqtt/bridge/devices,
 # bridged in from the house broker), converts it to JSON lines (tools/z2m_devices_dataset.py: ieee, label, model,
 # vendor, deviceClass from `exposes`), and writes it to the state store (role operator: keys lab_* only).

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Part 5/8: prove the data flows end to end with a plain MQTT client (tools/mqtt5_probe.py; mosquitto_pub /
+# Part 6: prove the data flows end to end with a plain MQTT client (tools/mqtt5_probe.py; mosquitto_pub /
 # mosquitto_sub equivalents in docs/dataflows.md), from the operator host, no port opened:
 #  edge -> cloud : sensor-01 (X.509) publishes JSON on lab/edge01/sensor-01/telemetry (AIO listener via Arc tunnel)
 #                  -> Event Grid MQTT  (an X.509 subscriber on the Event Grid broker sees it, transformed)

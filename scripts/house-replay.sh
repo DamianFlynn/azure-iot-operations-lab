@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Part 6 (session 7): replay a house capture into the LAB house-broker stand-in (never a broker with a real bridge).
+# Parts 9 and 10 (session 7): replay a house capture into the LAB house-broker stand-in (never a broker with a real bridge).
 #   HOUSE_SAMPLES=<dir with zigbee2mqtt/ and cbus/> scripts/house-replay.sh setup        pod + tools + files
 #   scripts/house-replay.sh run [--speed 60 --collapse-gaps 60 | --start S --end E --speed 1] [--only cbus/]
 #   scripts/house-replay.sh log | stop
