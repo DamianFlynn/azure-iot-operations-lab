@@ -13,6 +13,8 @@ cd <this repo> && . scripts/lib.sh && assert_lab_subscription
 
 # 0d. Automations (docs/automations.md): scripts/rules-off.sh removes the rules, the Function with its storage and roles, and
 #     the paid sinks. The images lab/houserules, lab/graph-houserules and lab/houserules-build go with the registry.
+# 0e. Power BI / Fabric (outside the resource group; needs the storage account to still exist):
+#     scripts/analytics-deploy.py down --account <storage account> --yes     then cancel a Fabric trial in the browser
 
 # 1. Arc-enabled Kubernetes: removes the agents from the cluster and the connectedClusters resource.
 scripts/arcssh.sh -N -L 16443:127.0.0.1:6443 & T=$!; sleep 15

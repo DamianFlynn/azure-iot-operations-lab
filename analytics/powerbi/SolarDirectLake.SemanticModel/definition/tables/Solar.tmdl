@@ -1,0 +1,58 @@
+/// The Delta table as it is: Direct Lake runs no Power Query, so names, types and the text timestamp come straight from the edge.
+/// That is why this model has no hour or date column: the edge would have to write them.
+table Solar
+
+	/// ISO 8601 text sorts in time order, so MAX of the text is the newest reading.
+	measure 'Current power (kW)' =
+			SUMX(
+				VALUES(Solar[inverter_id]),
+				VAR LastSeen = CALCULATE(MAX(Solar[timestamp]))
+				RETURN CALCULATE(MAX(Solar[current_power_kw]), Solar[timestamp] = LastSeen)
+			)
+		formatString: #,##0.0
+
+	measure 'Last reading (UTC)' = MAX(Solar[timestamp])
+
+	measure Readings = COUNTROWS(Solar)
+		formatString: #,##0
+
+	column timestamp
+		dataType: string
+		summarizeBy: none
+		sourceColumn: timestamp
+
+	column site_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: site_id
+
+	column inverter_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: inverter_id
+
+	column source
+		dataType: string
+		summarizeBy: none
+		sourceColumn: source
+
+	column current_power_kw
+		dataType: double
+		summarizeBy: none
+		sourceColumn: current_power_kw
+
+	column daily_generation_kwh
+		dataType: double
+		summarizeBy: none
+		sourceColumn: daily_generation_kwh
+
+	column daily_export_kwh
+		dataType: double
+		summarizeBy: none
+		sourceColumn: daily_export_kwh
+
+	partition Solar = entity
+		mode: directLake
+		source
+			entityName: solar
+			expressionSource: OneLakeSource
