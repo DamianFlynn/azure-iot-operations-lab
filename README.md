@@ -64,6 +64,7 @@ The lab is a single node and uses no OPC UA connector. `docs/automations.md` run
 | `k8s/`, `containers/` | Kubernetes manifests (registry pull binding, the house broker and the simulated ESP32, the device-metrics exporter) and the images: test image, Node-RED with its Modbus nodes, the Sungrow simulator |
 | `analytics/`, `scripts/analytics-deploy.py` | The solar Delta table in Power BI (model and report as code, published by API), and the prepared Fabric variant. See `docs/enterprise-analytics.md` |
 | `tools/delta_inventory.py`, `tools/delta_expected.py` | What the Delta tables hold, read from their logs; the figures a report should show |
+| `tools/house_synthetic.py`, `tests/` | A synthetic house to replay, so you can follow `docs/house.md` and `docs/automations.md` without a capture of your own; and its tests |
 | `tools/mqtt5_probe.py` | A standard-library MQTT 5 client for the listener tests (no installs on the operator host) |
 | `infra/ci/` | The GitHub Actions identity: a managed identity with federated credentials, least-privilege roles |
 | `scripts/` | Operator scripts (`deploy.sh <layer>` runs what-if, then create); `scripts/vm/` runs on the VM |

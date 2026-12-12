@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Part 6 (session 7): replay a house capture into the LAB house-broker stand-in (never a broker with a real bridge).
 #   HOUSE_SAMPLES=<dir with zigbee2mqtt/ and cbus/> scripts/house-replay.sh setup        pod + tools + files
+#   scripts/house-replay.sh setup --synthetic            the same, with an invented house (tools/house_synthetic.py): no capture needed
 #   scripts/house-replay.sh run [--speed 60 --collapse-gaps 60 | --start S --end E --speed 1] [--only cbus/]
 #   scripts/house-replay.sh log | stop
-# The capture files stay private (copied into the pod's emptyDir, not into git); tests/fixtures/ has a synthetic one.
+# The capture files stay private (copied into the pod's emptyDir, not into git). The synthetic set is written on this host first,
+# to $HOUSE_SYNTHETIC (default ~/iot-lab-work/house-synthetic), so the tools in tools/ can read it there too.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -12,7 +14,14 @@ KUBECTL="${KUBECTL:-$HOME/iot-lab-work/home/.azure/kubectl-client/kubectl}"
 k() { "$KUBECTL" -n lab-home "$@"; }
 case "${1:-}" in
   setup)
-    : "${HOUSE_SAMPLES:?set HOUSE_SAMPLES to the capture directory (zigbee2mqtt/, cbus/)}"
+    case "${2:-}" in
+      --synthetic)
+        HOUSE_SAMPLES="${HOUSE_SYNTHETIC:-$HOME/iot-lab-work/house-synthetic}"
+        python3 -I "$root/tools/house_synthetic.py" "$HOUSE_SAMPLES" ;;
+      "") ;;
+      *) echo "usage: $0 setup [--synthetic]" >&2; exit 2 ;;
+    esac
+    : "${HOUSE_SAMPLES:?set HOUSE_SAMPLES to the capture directory (zigbee2mqtt/, cbus/), or use: setup --synthetic}"
     k create configmap house-sim-tools --from-file="$root/tools/mqtt_replay.py" --from-file="$root/tools/z2m_responder.py" \
       --from-file="$root/tools/rules_bench.py" --from-file="$root/rules/house-rules.json" \
       --dry-run=client -o yaml | k apply -f - >/dev/null
@@ -34,5 +43,5 @@ case "${1:-}" in
     ;;
   log)  k exec house-sim -- tail -n "${2:-12}" /work/replay.log ;;
   stop) k exec house-sim -- pkill -f mqtt_replay.py || true ;;
-  *) echo "usage: $0 setup|run [args]|log|stop" >&2; exit 2 ;;
+  *) echo "usage: $0 setup [--synthetic]|run [args]|log|stop" >&2; exit 2 ;;
 esac

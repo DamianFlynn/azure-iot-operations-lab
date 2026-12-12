@@ -250,12 +250,18 @@ of your own, next to a broker on board. None of this was tested here.
 
 ## Run it
 
+You don't need a house capture: `setup --synthetic` writes an invented one (`docs/house.md`). The bench, the restart test and
+the outage test make their own sensor messages and never use the capture at all. Only `scripts/rules-day.sh` reads it, for the
+room temperature. In the synthetic set that room crosses 17.0 and 17.8 °C twice, so each engine should move its valve **four**
+times and switch its light on once. That was checked against the Function's code and, on a laptop, with the Node-RED function and an MQTT
+broker. It was not run on the cluster. With your own capture: `HOUSE_SAMPLES=<capture dir> scripts/house-replay.sh setup`.
+
 ```bash
 scripts/node-red.sh                                         # Node-RED with the rules tab, state on disk
 scripts/rules-wasm-build.sh 0.1.1                           # test, build and push the WASM module (ACR Tasks)
 RULES_WASM=true scripts/deploy.sh rules                     # data flow, graphs, WASM operator
 scripts/rules-cloud-on.sh                                   # Event Hubs, Event Grid, the Function (billed by the hour)
-HOUSE_SAMPLES=<capture dir> scripts/house-replay.sh setup   # the pod that runs the bench
+scripts/house-replay.sh setup --synthetic                   # the pod that runs the bench
 scripts/rules-bench.sh --engines nodered,flow,graph,wasm,cloud --rounds 5
 scripts/rules-restart-test.sh wasm
 scripts/rules-outage-test.sh both

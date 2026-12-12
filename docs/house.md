@@ -2,11 +2,54 @@
 
 The house's own MQTT traffic was captured for a day (Zigbee2MQTT and the C-Bus bridge cbus2-mqtt, read-only) and
 is **replayed** into the lab's house-broker stand-in, which is bridged to the Azure IoT Operations broker as in part
-5. The capture is private and not in this repo (`tests/fixtures/house-synthetic.jsonl` is a tiny synthetic stand-in
-with the same shapes). Nothing is ever sent toward the real house.
+5. The capture is private and not in this repo; a **synthetic house** with the same shapes is, and you can run this whole
+page with it (next section). `tests/fixtures/house-synthetic.jsonl` shows those shapes in ten lines. Nothing is ever sent toward the real house.
 
 This page is built the way the post tells it: **one device type at a time**, each step a separate PR. Each step
 records what was added, what did not change, the commands, and a check that the earlier types still flow.
+
+## Replay it yourself: the synthetic house
+
+You don't need the capture. `tools/house_synthetic.py` writes a day of an **invented** house in the same layout: the same
+kinds of device, topics and keys, with made-up addresses and values from simple models. Same seed, same files.
+
+```bash
+scripts/house-replay.sh setup --synthetic     # write the set to ~/iot-lab-work/house-synthetic, start the pod, copy it in
+python3 tools/house_synthetic.py /tmp/house   # or only write the files: no lab, no Azure, two seconds
+```
+
+After that every `house-replay.sh run` command on this page works as written: the device names and the capture hours are the
+same. Where a step says `HOUSE_SAMPLES=<capture dir> ... setup`, use `setup --synthetic`. Where a tool asks for a capture,
+give it `~/iot-lab-work/house-synthetic/zigbee2mqtt/replay-24h.jsonl.gz`.
+
+**What you get:** 20 climate sensors, 22 lights, 6 plugs, 25 radiator valves, 40 C-Bus groups with their hourly poll, and one
+light-level sensor for `docs/automations.md`. 81,462 messages, 41 MB (the real house sends bigger messages, 105 MB a day).
+
+**Your numbers will differ from the ones on this page**, which come from the real capture. With the default seed, expect:
+
+| | Messages | After change-only (plugs: one a minute) |
+|---|---:|---:|
+| climate, hours 0–6 / 6–12 / 12–18 / 18–24 | 678 / 702 / 688 / 680 | 379 / 438 / 347 / 403 |
+| light, the same hours | 3,662 / 3,655 / 3,642 / 3,652 | 196 / 50 / 22 / 269 |
+| valves, the same hours | 2,350 / 2,358 / 2,356 / 2,356 | 343 / 459 / 410 / 419 |
+| plugs, per six hours | 12,960 | about 2,160 |
+| **whole day**: climate, light, valves, plugs | 2,748, 14,611, 9,420, 51,840 | 1,563, 471, 1,572, about 8,640 |
+| whole day: C-Bus states and levels, events | 2,422, 16 | 582, 16 |
+
+The six-hour figures after change-only are for a Node-RED that has just started and has nothing to compare with. One that
+has been running forwards a few less.
+
+Three things in it the capture didn't have, so that the later steps have something to show:
+
+- `light-22` goes offline at capture hour 14 and is announced again 40 minutes later: two more availability messages and one
+  `bridge/event` (step 5). `temperature-humidity-20` and `thermostat-trv-25` are offline all day.
+- `light-level-01` has a type no flow handles, so its 288 messages a day belong in `house-zigbee-unhandled`.
+- The room of `temperature-humidity-09` crosses both thresholds of the cold rule, twice.
+
+**What was checked, and what wasn't** (2026-12-12): `python3 -m unittest discover -s tests` checks the files against the
+replay script, the dataset tool, the columns in `infra/cloud-sinks`, both house rules and the committed Node-RED function.
+The whole day was also replayed into an MQTT broker on a laptop. It has **not** been replayed on the cluster: the table is
+what the tools predict, not rows counted in Delta.
 
 ## The design choice that makes this incremental
 
@@ -40,7 +83,7 @@ Nothing schema-specific: the bridge and the dataset work for any device type.
 
 ```bash
 scripts/deploy.sh broker-external && scripts/home-broker.sh
-HOUSE_SAMPLES=<capture dir> scripts/house-replay.sh setup
+HOUSE_SAMPLES=<capture dir> scripts/house-replay.sh setup     # or: scripts/house-replay.sh setup --synthetic
 scripts/house-replay.sh run --start 0 --end 600 --speed 10   # ten capture minutes, all types
 scripts/house-dataset.sh
 ```
