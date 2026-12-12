@@ -36,32 +36,48 @@ def lit(v):
 
 
 def heat():
-    """Background colour of the matrix cells: white at the minimum, orange at the maximum."""
+    """Background colour of the matrix cells: pale at 0 kW, orange at the maximum, none where there is no data."""
     return [{
         "properties": {"backColor": {"solid": {"color": {"expr": {"FillRule": {
             "Input": field("Measure", "Solar", "Average power (kW)"),
             "FillRule": {"linearGradient2": {
-                "min": {"color": {"Literal": {"Value": "'#FFFFFF'"}}},
+                "min": {"color": {"Literal": {"Value": "'#FDEBDD'"}}},
                 "max": {"color": {"Literal": {"Value": "'#E8701A'"}}},
-                "nullColoringStrategy": {"strategy": {"Literal": {"Value": "'asZero'"}}}}}}}}}}},
+                "nullColoringStrategy": {"strategy": {"Literal": {"Value": "'noColor'"}}}}}}}}}}},
         "selector": {"data": [{"dataViewWildcard": {"matchingOption": 1}}],
                      "metadata": "Solar.Average power (kW)"},
     }]
 
 
-#  name, type, (x, y, w, h), title, query roles, objects, sort
+def flag(name, value):
+    return [{"properties": {name: lit(value)}}]
+
+
+CARD = {"labels": [{"properties": {"fontSize": lit("28D")}}]}
+MATRIX = {"values": heat(), "subTotals": [{"properties": {"rowSubtotals": lit("false"), "columnSubtotals": lit("false")}}]}
+# The time axis joins its points across empty slots, so each unbroken stretch is a series of its own. The theme
+# gives every series the same colour: a default colour on the visual is ignored once it has a series.
+LINE = {"categoryAxis": flag("showAxisTitle", "false"), "valueAxis": flag("showAxisTitle", "false"), "legend": flag("show", "false")}
+LAST_24H = {"filters": [{
+    "name": "last24hours", "type": "Categorical", "howCreated": "User", "field": field("Column", "Time slot", "Last 24 h"),
+    "filter": {"Version": 2, "From": [{"Name": "t", "Entity": "Time slot", "Type": 0}], "Where": [{"Condition": {"In": {
+        "Expressions": [{"Column": {"Expression": {"SourceRef": {"Source": "t"}}, "Property": "Last 24 h"}}],
+        "Values": [[{"Literal": {"Value": "true"}}]]}}}]}}]}
+
+#  name, type, (x, y, w, h), title, query roles, objects, roles that also show items with no data, filters
 VISUALS = [
-    ("cardcurrentpower0001", "card", (20, 20, 300, 130), "Current power (kW)", {"Values": [m("Current power (kW)")]}, None, None),
-    ("cardenergyday0000001", "card", (340, 20, 300, 130), "Energy, latest day (kWh)", {"Values": [m("Energy, latest day (kWh)")]}, None, None),
-    ("cardexport0000000001", "card", (660, 20, 280, 130), "Export in the selected period (kWh)", {"Values": [m("Export (kWh)")]}, None, None),
-    ("cardstatus0000000001", "card", (960, 20, 300, 130), "Data status", {"Values": [m("Data status")]}, None, None),
-    ("line24hours000000001", "lineChart", (20, 165, 1240, 255), "Power, last 24 hours (kW, UTC)",
-     {"Category": [c("Timestamp UTC")], "Y": [m("Power, last 24 h (kW)")]}, None, ("Column", "Timestamp UTC", "Ascending")),
-    ("heatmaphourday000001", "pivotTable", (20, 435, 700, 265), "Average power by hour (kW, UTC)",
-     {"Rows": [c("Date", "Date")], "Columns": [c("Hour")], "Values": [m("Average power (kW)")]}, {"values": heat()}, None),
-    ("tablehealth000000001", "tableEx", (740, 435, 520, 265), "Device health",
-     {"Values": [c("Inverter"), c("Source"), c("Device type code"), c("Protocol version"), m("Readings"),
-                 m("Last reading (UTC)"), m("Minutes since last reading")]}, None, None),
+    ("cardcurrentpower0001", "card", (20, 15, 300, 110), "Current power (kW)", {"Values": [m("Current power (kW)")]}, CARD, (), None),
+    ("cardenergyday0000001", "card", (340, 15, 300, 110), "Energy, latest day (kWh)", {"Values": [m("Energy, latest day (kWh)")]}, CARD, (), None),
+    ("cardexport0000000001", "card", (660, 15, 280, 110), "Export in the selected period (kWh)", {"Values": [m("Export (kWh)")]}, CARD, (), None),
+    ("cardstatus0000000001", "card", (960, 15, 300, 110), "Data status", {"Values": [m("Data status")]}, CARD, (), None),
+    ("line24hours000000001", "lineChart", (20, 135, 1240, 255), "Power, last 24 hours (average kW per 15 minutes, UTC; a gap means no data)",
+     {"Category": [c("Slot UTC", "Time slot")], "Series": [c("Stretch", "Time slot")],
+      "Y": [m("Average power (kW)")]}, LINE, (), LAST_24H),
+    ("heatmaphourday000001", "pivotTable", (20, 400, 1240, 180), "Average power by hour (kW, UTC; an empty cell means no data)",
+     {"Rows": [c("Date", "Date")], "Columns": [c("Hour", "Hour")], "Values": [m("Average power (kW)")]}, MATRIX, ("Columns",), None),
+    ("tablehealth000000001", "tableEx", (20, 590, 1240, 115), "Device health",
+     {"Values": [c("Inverter"), m("Last reading (UTC)"), m("Minutes since last reading"), m("Readings"), c("Source"),
+                 c("Device type code"), c("Protocol version")]}, {"total": flag("totals", "false")}, (), None),
 ]
 
 
@@ -79,27 +95,32 @@ def main():
     write("definition/report.json", {
         "$schema": S + "definition/report/3.1.0/schema.json",
         "themeCollection": {"baseTheme": {"name": "CY25SU12", "type": "SharedResources", "reportVersionAtImport": {
-            "visual": "2.5.0", "report": "3.1.0", "page": "2.3.0"}}},
+            "visual": "2.5.0", "report": "3.1.0", "page": "2.3.0"}}, "customTheme": {"name": "SolarTheme.json",
+            "type": "RegisteredResources", "reportVersionAtImport": {"visual": "2.5.0", "report": "3.1.0", "page": "2.3.0"}}},
         "resourcePackages": [{"name": "SharedResources", "type": "SharedResources", "items": [
-            {"name": "CY25SU12", "path": "BaseThemes/CY25SU12.json", "type": "BaseTheme"}]}],
+            {"name": "CY25SU12", "path": "BaseThemes/CY25SU12.json", "type": "BaseTheme"}]},
+            {"name": "RegisteredResources", "type": "RegisteredResources", "items": [
+                {"name": "SolarTheme.json", "path": "SolarTheme.json", "type": "CustomTheme"}]}],
         "settings": {"useStylableVisualContainerHeader": True, "useEnhancedTooltips": True}})
+    write("StaticResources/RegisteredResources/SolarTheme.json", {"name": "Solar", "dataColors": ["#E8701A"] * 12})
     write("definition/pages/pages.json", {"$schema": S + "definition/pagesMetadata/1.0.0/schema.json",
                                           "pageOrder": [PAGE], "activePageName": PAGE})
     write(f"definition/pages/{PAGE}/page.json", {"$schema": S + "definition/page/2.0.0/schema.json", "name": PAGE,
                                                  "displayName": "Solar overview", "displayOption": "FitToPage",
                                                  "height": 720, "width": 1280})
-    for i, (name, vtype, (x, y, w, h), title, roles, objects, sort) in enumerate(VISUALS):
-        query = {"queryState": {r: {"projections": ps} for r, ps in roles.items()}}
-        if sort:
-            query["sortDefinition"] = {"sort": [{"field": field(sort[0], "Solar", sort[1]), "direction": sort[2]}]}
-        visual = {"visualType": vtype, "query": query, "drillFilterOtherVisuals": True,
+    for i, (name, vtype, (x, y, w, h), title, roles, objects, show_all, filters) in enumerate(VISUALS):
+        state = {r: {"projections": ps, **({"showAll": True} if r in show_all else {})} for r, ps in roles.items()}
+        visual = {"visualType": vtype, "query": {"queryState": state}, "drillFilterOtherVisuals": True,
                   "visualContainerObjects": {"title": [{"properties": {"show": lit("true"), "text": lit(f"'{title}'")}}]}}
+        if vtype == "lineChart":
+            visual["query"]["sortDefinition"] = {"sort": [{"field": roles["Category"][0]["field"], "direction": "Ascending"}]}
         if objects:
             visual["objects"] = objects
-        write(f"definition/pages/{PAGE}/visuals/{name}/visual.json", {
-            "$schema": S + "definition/visualContainer/2.0.0/schema.json", "name": name,
-            "position": {"x": x, "y": y, "z": i * 1000, "height": h, "width": w, "tabOrder": i * 1000},
-            "visual": visual})
+        out = {"$schema": S + "definition/visualContainer/2.0.0/schema.json", "name": name,
+               "position": {"x": x, "y": y, "z": i * 1000, "height": h, "width": w, "tabOrder": i * 1000}, "visual": visual}
+        if filters:
+            out["filterConfig"] = filters
+        write(f"definition/pages/{PAGE}/visuals/{name}/visual.json", out)
 
 
 if __name__ == "__main__":

@@ -3,9 +3,9 @@
   "name": "cardenergyday0000001",
   "position": {
     "x": 340,
-    "y": 20,
+    "y": 15,
     "z": 1000,
-    "height": 130,
+    "height": 110,
     "width": 300,
     "tabOrder": 1000
   },
@@ -49,6 +49,21 @@
               "expr": {
                 "Literal": {
                   "Value": "'Energy, latest day (kWh)'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "objects": {
+      "labels": [
+        {
+          "properties": {
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "28D"
                 }
               }
             }

@@ -3,7 +3,7 @@
   "name": "line24hours000000001",
   "position": {
     "x": 20,
-    "y": 165,
+    "y": 135,
     "z": 4000,
     "height": 255,
     "width": 1240,
@@ -20,14 +20,32 @@
                 "Column": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "Solar"
+                      "Entity": "Time slot"
                     }
                   },
-                  "Property": "Timestamp UTC"
+                  "Property": "Slot UTC"
                 }
               },
-              "queryRef": "Solar.Timestamp UTC",
-              "nativeQueryRef": "Timestamp UTC"
+              "queryRef": "Time slot.Slot UTC",
+              "nativeQueryRef": "Slot UTC"
+            }
+          ]
+        },
+        "Series": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Time slot"
+                    }
+                  },
+                  "Property": "Stretch"
+                }
+              },
+              "queryRef": "Time slot.Stretch",
+              "nativeQueryRef": "Stretch"
             }
           ]
         },
@@ -41,11 +59,11 @@
                       "Entity": "Solar"
                     }
                   },
-                  "Property": "Power, last 24 h (kW)"
+                  "Property": "Average power (kW)"
                 }
               },
-              "queryRef": "Solar.Power, last 24 h (kW)",
-              "nativeQueryRef": "Power, last 24 h (kW)"
+              "queryRef": "Solar.Average power (kW)",
+              "nativeQueryRef": "Average power (kW)"
             }
           ]
         }
@@ -57,10 +75,10 @@
               "Column": {
                 "Expression": {
                   "SourceRef": {
-                    "Entity": "Solar"
+                    "Entity": "Time slot"
                   }
                 },
-                "Property": "Timestamp UTC"
+                "Property": "Slot UTC"
               }
             },
             "direction": "Ascending"
@@ -83,7 +101,48 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Power, last 24 hours (kW, UTC)'"
+                  "Value": "'Power, last 24 hours (average kW per 15 minutes, UTC; a gap means no data)'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "objects": {
+      "categoryAxis": [
+        {
+          "properties": {
+            "showAxisTitle": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "valueAxis": [
+        {
+          "properties": {
+            "showAxisTitle": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "legend": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
                 }
               }
             }
@@ -91,5 +150,63 @@
         }
       ]
     }
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "last24hours",
+        "type": "Categorical",
+        "howCreated": "User",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "Time slot"
+              }
+            },
+            "Property": "Last 24 h"
+          }
+        },
+        "filter": {
+          "Version": 2,
+          "From": [
+            {
+              "Name": "t",
+              "Entity": "Time slot",
+              "Type": 0
+            }
+          ],
+          "Where": [
+            {
+              "Condition": {
+                "In": {
+                  "Expressions": [
+                    {
+                      "Column": {
+                        "Expression": {
+                          "SourceRef": {
+                            "Source": "t"
+                          }
+                        },
+                        "Property": "Last 24 h"
+                      }
+                    }
+                  ],
+                  "Values": [
+                    [
+                      {
+                        "Literal": {
+                          "Value": "true"
+                        }
+                      }
+                    ]
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
   }
 }

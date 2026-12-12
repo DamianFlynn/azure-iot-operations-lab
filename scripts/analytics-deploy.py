@@ -5,10 +5,11 @@
   scripts/analytics-deploy.py powerbi --account <sa> --yes       workspace, its identity, storage role, connection, import model, report, refresh
   scripts/analytics-deploy.py fabric  --account <sa> --yes       lakehouse + shortcuts + Direct Lake model (needs a TRIAL capacity)
   scripts/analytics-deploy.py query                              runs the measures (DAX) and prints them
+  scripts/analytics-deploy.py export  --out solar.pdf            the report as PDF (needs the workspace on a capacity)
   scripts/analytics-deploy.py down    --account <sa> --yes       removes everything the two steps made
 
-State on 2026-12-12: `check`, `powerbi` and `query` work, run on a Power BI Pro licence with no Fabric capacity.
-`fabric` waits for a trial capacity and `down` for the teardown: both are written from Learn and have NOT been run.
+State on 2026-12-12: `check`, `powerbi` and `query` work on a Power BI Pro licence with no Fabric capacity; `fabric` and `export`
+work on the free trial (F4). `down` waits for the teardown: it is written from Learn and has NOT been run.
 
 How it signs in: the Azure CLI context in AZURE_CONFIG_DIR. Tokens stay in this process. The storage account is read by the
 workspace's own identity (an Entra service principal that Fabric manages), not by a person.
@@ -204,13 +205,30 @@ def do_query(a):
     dax = {
         "Solar": ["EVALUATE ROW(\"Readings\", [Readings], \"Current kW\", [Current power (kW)], \"Last\", [Last reading (UTC)], \"Status\", [Data status])",
                   "EVALUATE SUMMARIZECOLUMNS('Date'[Date], \"kWh\", [Energy (kWh)], \"Export\", [Export (kWh)]) ORDER BY 'Date'[Date]",
-                  "EVALUATE SUMMARIZECOLUMNS('Date'[Date], Solar[Hour], \"avg kW\", [Average power (kW)]) ORDER BY 'Date'[Date], Solar[Hour]"],
+                  "EVALUATE VAR T = ADDCOLUMNS(CALCULATETABLE(VALUES('Time slot'[Slot UTC]), 'Time slot'[Last 24 h]), \"kW\", [Average power (kW)]) RETURN ROW(\"slots in 24 h\", COUNTROWS(T), \"with data\", COUNTROWS(FILTER(T, NOT ISBLANK([kW]))))",
+                  "EVALUATE SUMMARIZECOLUMNS('Date'[Date], Hour[Hour], \"avg kW\", [Average power (kW)]) ORDER BY 'Date'[Date], Hour[Hour]"],
         "SolarDirectLake": ["EVALUATE ROW(\"Readings\", [Readings], \"Current kW\", [Current power (kW)], \"Last\", [Last reading (UTC)])"]}
     for m in call("GET", f"/v1/workspaces/{ws}/semanticModels")["value"]:
         for q in dax.get(m["displayName"], []):
             r = call("POST", f"/v1.0/myorg/groups/{ws}/datasets/{m['id']}/executeQueries",
                      {"queries": [{"query": q}], "serializerSettings": {"includeNulls": True}}, PBI)
             print(m["displayName"], json.dumps(r["results"][0]["tables"][0]["rows"], indent=1))
+
+
+def do_export(a):
+    ws = need_workspace(a.workspace)["id"]
+    base = f"/v1.0/myorg/groups/{ws}/reports/{find(call('GET', f'/v1/workspaces/{ws}/reports')['value'], 'Solar')['id']}"
+    fmt = pathlib.Path(a.out).suffix[1:].upper()
+    job = call("POST", base + "/ExportTo", {"format": fmt}, PBI)
+    while job["status"] not in ("Succeeded", "Failed"):
+        time.sleep(5)
+        job = call("GET", f"{base}/exports/{job['id']}", base=PBI)
+    if job["status"] == "Failed":
+        sys.exit(json.dumps(job.get("error")))
+    req = urllib.request.Request(f"{PBI}{base}/exports/{job['id']}/file", headers={"Authorization": "Bearer " + token(PBI)})
+    with urllib.request.urlopen(req) as r:
+        pathlib.Path(a.out).write_bytes(r.read())
+    print("written:", a.out)
 
 
 def do_down(a):
@@ -233,10 +251,11 @@ def do_down(a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("step", choices=["check", "powerbi", "fabric", "query", "down"])
+    ap.add_argument("step", choices=["check", "powerbi", "fabric", "query", "export", "down"])
     ap.add_argument("--workspace", default="iot-lab-analytics")
     ap.add_argument("--account", help="storage account that holds the Delta tables")
     ap.add_argument("--container", action="append", help="containers to expose as shortcuts (default: solar)")
+    ap.add_argument("--out", default="solar.pdf", help="export: .pdf, or .png if the tenant allows image export")
     ap.add_argument("--yes", action="store_true", help="really create or delete")
     a = ap.parse_args()
     want = os.environ.get("LAB_SUBSCRIPTION_ID") or sys.exit("set LAB_SUBSCRIPTION_ID (lab.env)")

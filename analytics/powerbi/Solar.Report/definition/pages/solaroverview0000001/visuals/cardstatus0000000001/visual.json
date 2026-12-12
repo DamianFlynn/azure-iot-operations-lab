@@ -3,9 +3,9 @@
   "name": "cardstatus0000000001",
   "position": {
     "x": 960,
-    "y": 20,
+    "y": 15,
     "z": 3000,
-    "height": 130,
+    "height": 110,
     "width": 300,
     "tabOrder": 3000
   },
@@ -49,6 +49,21 @@
               "expr": {
                 "Literal": {
                   "Value": "'Data status'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "objects": {
+      "labels": [
+        {
+          "properties": {
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "28D"
                 }
               }
             }

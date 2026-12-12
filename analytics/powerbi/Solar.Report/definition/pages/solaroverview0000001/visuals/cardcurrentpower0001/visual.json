@@ -3,9 +3,9 @@
   "name": "cardcurrentpower0001",
   "position": {
     "x": 20,
-    "y": 20,
+    "y": 15,
     "z": 0,
-    "height": 130,
+    "height": 110,
     "width": 300,
     "tabOrder": 0
   },
@@ -49,6 +49,21 @@
               "expr": {
                 "Literal": {
                   "Value": "'Current power (kW)'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "objects": {
+      "labels": [
+        {
+          "properties": {
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "28D"
                 }
               }
             }

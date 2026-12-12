@@ -1,3 +1,11 @@
 relationship 'Solar to Date'
 	fromColumn: Solar.Date
 	toColumn: Date.Date
+
+relationship 'Solar to Hour'
+	fromColumn: Solar.Hour
+	toColumn: Hour.Hour
+
+relationship 'Solar to Time slot'
+	fromColumn: Solar.'Slot UTC'
+	toColumn: 'Time slot'.'Slot UTC'

@@ -38,18 +38,6 @@ table Solar
 		formatString: #,##0.0
 		displayFolder: Power
 
-	/// Average power, blank outside the 24 hours before the newest reading in the report.
-	/// The anchor ignores the chart's own axis: without ALLSELECTED every point would be its own "latest".
-	measure 'Power, last 24 h (kW)' =
-			VAR Newest = CALCULATE(MAX(Solar[Timestamp UTC]), ALLSELECTED(Solar), ALLSELECTED('Date'))
-			RETURN
-				CALCULATE(
-					AVERAGE(Solar[Power kW]),
-					KEEPFILTERS(Solar[Timestamp UTC] > Newest - 1)
-				)
-		formatString: #,##0.0
-		displayFolder: Power
-
 	measure Readings = COUNTROWS(Solar)
 		formatString: #,##0
 		displayFolder: Device health
@@ -92,9 +80,18 @@ table Solar
 
 	column Hour
 		dataType: int64
+		isHidden
 		formatString: 00
 		summarizeBy: none
 		sourceColumn: Hour
+
+	/// Start of the reading's quarter of an hour: the key to 'Time slot'.
+	column 'Slot UTC'
+		dataType: dateTime
+		isHidden
+		formatString: yyyy-MM-dd HH:mm
+		summarizeBy: none
+		sourceColumn: Slot UTC
 
 	column Site
 		dataType: string
@@ -167,7 +164,8 @@ table Solar
 				    Stamped = Table.TransformColumns(OneRowPerReading, {{"timestamp", each DateTimeZone.RemoveZone(DateTimeZone.ToUtc(DateTimeZone.FromText(_))), type datetime}}),
 				    WithDate = Table.AddColumn(Stamped, "Date", each DateTime.Date([timestamp]), type date),
 				    WithHour = Table.AddColumn(WithDate, "Hour", each Time.Hour([timestamp]), Int64.Type),
-				    Named = Table.RenameColumns(WithHour, {{"timestamp", "Timestamp UTC"}, {"site_id", "Site"}, {"inverter_id", "Inverter"}, {"source", "Source"}, {"current_power_kw", "Power kW"}, {"daily_generation_kwh", "Daily generation kWh"}, {"daily_export_kwh", "Daily export kWh"}, {"monthly_generation_kwh", "Monthly generation kWh"}, {"lifetime_generation_kwh", "Lifetime generation kWh"}, {"device_type_code", "Device type code"}, {"protocol_version", "Protocol version"}}),
+				    WithSlot = Table.AddColumn(WithHour, "Slot UTC", each #datetime(Date.Year([Date]), Date.Month([Date]), Date.Day([Date]), [Hour], Number.IntegerDivide(Time.Minute([timestamp]), 15) * 15, 0), type datetime),
+				    Named = Table.RenameColumns(WithSlot, {{"timestamp", "Timestamp UTC"}, {"site_id", "Site"}, {"inverter_id", "Inverter"}, {"source", "Source"}, {"current_power_kw", "Power kW"}, {"daily_generation_kwh", "Daily generation kWh"}, {"daily_export_kwh", "Daily export kWh"}, {"monthly_generation_kwh", "Monthly generation kWh"}, {"lifetime_generation_kwh", "Lifetime generation kWh"}, {"device_type_code", "Device type code"}, {"protocol_version", "Protocol version"}}),
 				    Typed = Table.TransformColumnTypes(Named, {{"Device type code", Int64.Type}, {"Protocol version", Int64.Type}})
 				in
 				    Typed

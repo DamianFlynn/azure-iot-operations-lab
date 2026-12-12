@@ -3,9 +3,9 @@
   "name": "cardexport0000000001",
   "position": {
     "x": 660,
-    "y": 20,
+    "y": 15,
     "z": 2000,
-    "height": 130,
+    "height": 110,
     "width": 280,
     "tabOrder": 2000
   },
@@ -49,6 +49,21 @@
               "expr": {
                 "Literal": {
                   "Value": "'Export in the selected period (kWh)'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "objects": {
+      "labels": [
+        {
+          "properties": {
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "28D"
                 }
               }
             }

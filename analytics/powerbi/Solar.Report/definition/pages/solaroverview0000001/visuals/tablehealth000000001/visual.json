@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
   "name": "tablehealth000000001",
   "position": {
-    "x": 740,
-    "y": 435,
+    "x": 20,
+    "y": 590,
     "z": 6000,
-    "height": 265,
-    "width": 520,
+    "height": 115,
+    "width": 1240,
     "tabOrder": 6000
   },
   "visual": {
@@ -28,6 +28,48 @@
               },
               "queryRef": "Solar.Inverter",
               "nativeQueryRef": "Inverter"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Solar"
+                    }
+                  },
+                  "Property": "Last reading (UTC)"
+                }
+              },
+              "queryRef": "Solar.Last reading (UTC)",
+              "nativeQueryRef": "Last reading (UTC)"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Solar"
+                    }
+                  },
+                  "Property": "Minutes since last reading"
+                }
+              },
+              "queryRef": "Solar.Minutes since last reading",
+              "nativeQueryRef": "Minutes since last reading"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Solar"
+                    }
+                  },
+                  "Property": "Readings"
+                }
+              },
+              "queryRef": "Solar.Readings",
+              "nativeQueryRef": "Readings"
             },
             {
               "field": {
@@ -70,48 +112,6 @@
               },
               "queryRef": "Solar.Protocol version",
               "nativeQueryRef": "Protocol version"
-            },
-            {
-              "field": {
-                "Measure": {
-                  "Expression": {
-                    "SourceRef": {
-                      "Entity": "Solar"
-                    }
-                  },
-                  "Property": "Readings"
-                }
-              },
-              "queryRef": "Solar.Readings",
-              "nativeQueryRef": "Readings"
-            },
-            {
-              "field": {
-                "Measure": {
-                  "Expression": {
-                    "SourceRef": {
-                      "Entity": "Solar"
-                    }
-                  },
-                  "Property": "Last reading (UTC)"
-                }
-              },
-              "queryRef": "Solar.Last reading (UTC)",
-              "nativeQueryRef": "Last reading (UTC)"
-            },
-            {
-              "field": {
-                "Measure": {
-                  "Expression": {
-                    "SourceRef": {
-                      "Entity": "Solar"
-                    }
-                  },
-                  "Property": "Minutes since last reading"
-                }
-              },
-              "queryRef": "Solar.Minutes since last reading",
-              "nativeQueryRef": "Minutes since last reading"
             }
           ]
         }
@@ -133,6 +133,21 @@
               "expr": {
                 "Literal": {
                   "Value": "'Device health'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "objects": {
+      "total": [
+        {
+          "properties": {
+            "totals": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
                 }
               }
             }

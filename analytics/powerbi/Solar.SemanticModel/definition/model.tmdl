@@ -9,3 +9,5 @@ model Model
 
 ref table Solar
 ref table Date
+ref table Hour
+ref table 'Time slot'
