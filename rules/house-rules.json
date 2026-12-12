@@ -1,0 +1,27 @@
+{
+  "comment": "The two house rules, once, for every engine (docs/automations.md). Numbers here are the thresholds to change.",
+  "dusk": {
+    "sensor": "light-level-01",
+    "field": "illuminance",
+    "fireBelow": 20,
+    "resetAbove": 60,
+    "afterDusk": true,
+    "fire": { "state": "ON", "brightness": 120 }
+  },
+  "cold": {
+    "sensor": "temperature-humidity-09",
+    "field": "temperature",
+    "fireBelow": 17.0,
+    "resetAbove": 17.8,
+    "fire": { "occupied_heating_setpoint": 20 },
+    "reset": { "occupied_heating_setpoint": 16 }
+  },
+  "minIntervalMs": 1000,
+  "targets": {
+    "nodered": { "dusk": "light-01", "cold": "thermostat-trv-01" },
+    "flow": { "cold": "thermostat-trv-05" },
+    "graph": { "dusk": "light-02", "cold": "thermostat-trv-02" },
+    "wasm": { "dusk": "light-03", "cold": "thermostat-trv-03" },
+    "cloud": { "dusk": "light-04", "cold": "thermostat-trv-04" }
+  }
+}

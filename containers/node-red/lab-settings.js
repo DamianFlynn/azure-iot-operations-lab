@@ -29,5 +29,12 @@ module.exports = {
   functionExternalModules: false,
   externalModules: { autoInstall: false, palette: { allowInstall: false }, modules: { allowInstall: false } },
   exportGlobalContextKeys: false,
+  // Two context stores: `memory` (the default) is empty after a restart, `disk` is a file on the /data volume.
+  // `disk` writes every 1 s (Node-RED's default is 30 s): a crash can still lose that last second.
+  contextStorage: {
+    default: { module: "memory" },
+    memory: { module: "memory" },
+    disk: { module: "localfilesystem", config: { flushInterval: 1 } },
+  },
   logging: { console: { level: "info", metrics: false, audit: false } },
 };

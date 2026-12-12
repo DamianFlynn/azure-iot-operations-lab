@@ -80,6 +80,7 @@ spec:
           ports:
             - {name: http, containerPort: 1880}
           env:
+            - {name: RULE_STORE, value: "${RULE_STORE}"} # where the house rules keep their state: memory | disk
             - name: NODE_RED_ADMIN_USER
               valueFrom: {secretKeyRef: {name: nodered-admin, key: user}}
             - name: NODE_RED_ADMIN_PASSWORD
