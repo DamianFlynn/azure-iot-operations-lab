@@ -1,0 +1,33 @@
+table Date
+	dataCategory: Time
+
+	column Date
+		dataType: dateTime
+		isKey
+		formatString: yyyy-MM-dd
+		summarizeBy: none
+		sourceColumn: Date
+
+	column Month
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Month
+
+	column Year
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Year
+
+	partition Date = m
+		mode: import
+		source =
+				let
+				    Days = List.Distinct(Solar[Date]),
+				    First = List.Min(Days),
+				    Count = Duration.Days(List.Max(Days) - First) + 1,
+				    AsTable = Table.FromList(List.Dates(First, Count, #duration(1, 0, 0, 0)), Splitter.SplitByNothing(), type table [Date = date]),
+				    WithMonth = Table.AddColumn(AsTable, "Month", each Date.ToText([Date], [Format = "yyyy-MM"]), type text),
+				    WithYear = Table.AddColumn(WithMonth, "Year", each Date.Year([Date]), Int64.Type)
+				in
+				    WithYear

@@ -1,0 +1,173 @@
+/// One row per reading of the solar inverter, from the Delta table the edge data flow writes.
+table Solar
+
+	/// Sum over the inverters of each one's latest reading.
+	measure 'Current power (kW)' =
+			SUMX(
+				VALUES(Solar[Inverter]),
+				VAR LastSeen = CALCULATE(MAX(Solar[Timestamp UTC]))
+				RETURN CALCULATE(MAX(Solar[Power kW]), Solar[Timestamp UTC] = LastSeen)
+			)
+		formatString: #,##0.0
+		displayFolder: Now
+
+	/// The inverter's daily figure is a running counter, so a day is its MAXIMUM, never its sum.
+	measure 'Energy (kWh)' =
+			SUMX(
+				SUMMARIZE(Solar, Solar[Inverter], Solar[Date]),
+				CALCULATE(MAX(Solar[Daily generation kWh]))
+			)
+		formatString: #,##0.0
+		displayFolder: Energy
+
+	measure 'Energy, latest day (kWh)' =
+			VAR LatestDay = MAX(Solar[Date])
+			RETURN CALCULATE([Energy (kWh)], 'Date'[Date] = LatestDay)
+		formatString: #,##0.0
+		displayFolder: Energy
+
+	measure 'Export (kWh)' =
+			SUMX(
+				SUMMARIZE(Solar, Solar[Inverter], Solar[Date]),
+				CALCULATE(MAX(Solar[Daily export kWh]))
+			)
+		formatString: #,##0.0
+		displayFolder: Energy
+
+	measure 'Average power (kW)' = AVERAGE(Solar[Power kW])
+		formatString: #,##0.0
+		displayFolder: Power
+
+	/// Average power, blank outside the 24 hours before the newest reading in the report.
+	/// The anchor ignores the chart's own axis: without ALLSELECTED every point would be its own "latest".
+	measure 'Power, last 24 h (kW)' =
+			VAR Newest = CALCULATE(MAX(Solar[Timestamp UTC]), ALLSELECTED(Solar), ALLSELECTED('Date'))
+			RETURN
+				CALCULATE(
+					AVERAGE(Solar[Power kW]),
+					KEEPFILTERS(Solar[Timestamp UTC] > Newest - 1)
+				)
+		formatString: #,##0.0
+		displayFolder: Power
+
+	measure Readings = COUNTROWS(Solar)
+		formatString: #,##0
+		displayFolder: Device health
+
+	measure 'Last reading (UTC)' = MAX(Solar[Timestamp UTC])
+		formatString: yyyy-MM-dd HH:mm:ss
+		displayFolder: Device health
+
+	/// Age of the newest reading. In import mode this includes the time since the last refresh.
+	/// UTCNOW, not NOW: NOW is local time in Power BI Desktop and UTC in the service.
+	measure 'Minutes since last reading' = DATEDIFF(MAX(Solar[Timestamp UTC]), UTCNOW(), MINUTE)
+		formatString: #,##0
+		displayFolder: Device health
+
+	/// Set the thresholds to the refresh schedule: an imported model refreshed 8 times a day can't see a 2-minute outage.
+	measure 'Data status' =
+			VAR Age = [Minutes since last reading]
+			RETURN
+				SWITCH(
+					TRUE(),
+					ISBLANK(Age), "No data",
+					Age <= 240, "Fresh",
+					Age <= 1440, "Late",
+					"Stale"
+				)
+		displayFolder: Device health
+
+	column 'Timestamp UTC'
+		dataType: dateTime
+		formatString: yyyy-MM-dd HH:mm:ss
+		summarizeBy: none
+		sourceColumn: Timestamp UTC
+
+	column Date
+		dataType: dateTime
+		isHidden
+		formatString: yyyy-MM-dd
+		summarizeBy: none
+		sourceColumn: Date
+
+	column Hour
+		dataType: int64
+		formatString: 00
+		summarizeBy: none
+		sourceColumn: Hour
+
+	column Site
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Site
+
+	column Inverter
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Inverter
+
+	column Source
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Source
+
+	column 'Power kW'
+		dataType: double
+		formatString: #,##0.0
+		summarizeBy: none
+		sourceColumn: Power kW
+
+	column 'Daily generation kWh'
+		dataType: double
+		isHidden
+		formatString: #,##0.0
+		summarizeBy: none
+		sourceColumn: Daily generation kWh
+
+	column 'Daily export kWh'
+		dataType: double
+		isHidden
+		formatString: #,##0.0
+		summarizeBy: none
+		sourceColumn: Daily export kWh
+
+	column 'Monthly generation kWh'
+		dataType: double
+		isHidden
+		formatString: #,##0.0
+		summarizeBy: none
+		sourceColumn: Monthly generation kWh
+
+	column 'Lifetime generation kWh'
+		dataType: double
+		isHidden
+		formatString: #,##0.0
+		summarizeBy: none
+		sourceColumn: Lifetime generation kWh
+
+	column 'Device type code'
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: Device type code
+
+	column 'Protocol version'
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: Protocol version
+
+	partition Solar = m
+		mode: import
+		source =
+				let
+				    Source = AzureStorage.DataLake("https://" & StorageAccount & ".dfs.core.windows.net/solar", [HierarchicalNavigation = true]),
+				    TableFolder = Source{[Name = "solar"]}[Content],
+				    Delta = DeltaLake.Table(TableFolder),
+				    Picked = Table.SelectColumns(Delta, {"timestamp", "site_id", "inverter_id", "source", "current_power_kw", "daily_generation_kwh", "daily_export_kwh", "monthly_generation_kwh", "lifetime_generation_kwh", "device_type_code", "protocol_version"}),
+				    OneRowPerReading = Table.Distinct(Picked, {"timestamp", "inverter_id"}),
+				    Stamped = Table.TransformColumns(OneRowPerReading, {{"timestamp", each DateTimeZone.RemoveZone(DateTimeZone.ToUtc(DateTimeZone.FromText(_))), type datetime}}),
+				    WithDate = Table.AddColumn(Stamped, "Date", each DateTime.Date([timestamp]), type date),
+				    WithHour = Table.AddColumn(WithDate, "Hour", each Time.Hour([timestamp]), Int64.Type),
+				    Named = Table.RenameColumns(WithHour, {{"timestamp", "Timestamp UTC"}, {"site_id", "Site"}, {"inverter_id", "Inverter"}, {"source", "Source"}, {"current_power_kw", "Power kW"}, {"daily_generation_kwh", "Daily generation kWh"}, {"daily_export_kwh", "Daily export kWh"}, {"monthly_generation_kwh", "Monthly generation kWh"}, {"lifetime_generation_kwh", "Lifetime generation kWh"}, {"device_type_code", "Device type code"}, {"protocol_version", "Protocol version"}}),
+				    Typed = Table.TransformColumnTypes(Named, {{"Device type code", Int64.Type}, {"Protocol version", Int64.Type}})
+				in
+				    Typed

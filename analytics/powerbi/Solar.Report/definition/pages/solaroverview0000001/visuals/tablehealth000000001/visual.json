@@ -1,0 +1,144 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "name": "tablehealth000000001",
+  "position": {
+    "x": 740,
+    "y": 435,
+    "z": 6000,
+    "height": 265,
+    "width": 520,
+    "tabOrder": 6000
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Solar"
+                    }
+                  },
+                  "Property": "Inverter"
+                }
+              },
+              "queryRef": "Solar.Inverter",
+              "nativeQueryRef": "Inverter"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Solar"
+                    }
+                  },
+                  "Property": "Source"
+                }
+              },
+              "queryRef": "Solar.Source",
+              "nativeQueryRef": "Source"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Solar"
+                    }
+                  },
+                  "Property": "Device type code"
+                }
+              },
+              "queryRef": "Solar.Device type code",
+              "nativeQueryRef": "Device type code"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Solar"
+                    }
+                  },
+                  "Property": "Protocol version"
+                }
+              },
+              "queryRef": "Solar.Protocol version",
+              "nativeQueryRef": "Protocol version"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Solar"
+                    }
+                  },
+                  "Property": "Readings"
+                }
+              },
+              "queryRef": "Solar.Readings",
+              "nativeQueryRef": "Readings"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Solar"
+                    }
+                  },
+                  "Property": "Last reading (UTC)"
+                }
+              },
+              "queryRef": "Solar.Last reading (UTC)",
+              "nativeQueryRef": "Last reading (UTC)"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Solar"
+                    }
+                  },
+                  "Property": "Minutes since last reading"
+                }
+              },
+              "queryRef": "Solar.Minutes since last reading",
+              "nativeQueryRef": "Minutes since last reading"
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true,
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Device health'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "name": "line24hours000000001",
+  "position": {
+    "x": 20,
+    "y": 165,
+    "z": 4000,
+    "height": 255,
+    "width": 1240,
+    "tabOrder": 4000
+  },
+  "visual": {
+    "visualType": "lineChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Solar"
+                    }
+                  },
+                  "Property": "Timestamp UTC"
+                }
+              },
+              "queryRef": "Solar.Timestamp UTC",
+              "nativeQueryRef": "Timestamp UTC"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Solar"
+                    }
+                  },
+                  "Property": "Power, last 24 h (kW)"
+                }
+              },
+              "queryRef": "Solar.Power, last 24 h (kW)",
+              "nativeQueryRef": "Power, last 24 h (kW)"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "Solar"
+                  }
+                },
+                "Property": "Timestamp UTC"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ]
+      }
+    },
+    "drillFilterOtherVisuals": true,
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Power, last 24 hours (kW, UTC)'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "name": "cardcurrentpower0001",
+  "position": {
+    "x": 20,
+    "y": 20,
+    "z": 0,
+    "height": 130,
+    "width": 300,
+    "tabOrder": 0
+  },
+  "visual": {
+    "visualType": "card",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Solar"
+                    }
+                  },
+                  "Property": "Current power (kW)"
+                }
+              },
+              "queryRef": "Solar.Current power (kW)",
+              "nativeQueryRef": "Current power (kW)"
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true,
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Current power (kW)'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

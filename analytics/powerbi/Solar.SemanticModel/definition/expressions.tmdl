@@ -1,0 +1,2 @@
+/// Name of the storage account (no URL). Change it here, or with the parameter in Power BI.
+expression StorageAccount = "STORAGE_ACCOUNT" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
