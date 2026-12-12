@@ -13,7 +13,7 @@ k() { "$KUBECTL" -n lab-home "$@"; }
 case "${1:-}" in
   setup)
     : "${HOUSE_SAMPLES:?set HOUSE_SAMPLES to the capture directory (zigbee2mqtt/, cbus/)}"
-    k create configmap house-sim-tools --from-file="$root/tools/mqtt_replay.py" \
+    k create configmap house-sim-tools --from-file="$root/tools/mqtt_replay.py" --from-file="$root/tools/z2m_responder.py" \
       --dry-run=client -o yaml | k apply -f - >/dev/null
     k delete pod house-sim --ignore-not-found --wait=true >/dev/null
     k apply -f "$root/k8s/home-broker/house-sim.yaml" >/dev/null

@@ -184,3 +184,65 @@ python3 nodered/gen_flows.py nodered/flows.json && scripts/node-red.sh     # or:
 scripts/house-replay.sh run --only zigbee2mqtt/temperature-humidity-,zigbee2mqtt/light-,zigbee2mqtt/plug-power- --start 64800 --end 90000 --speed 120
 scripts/house-watch.sh 'lab/edge01/house/#' 230 & LPORT=18885 scripts/house-watch.sh 'lab/edge01/house-edge/#' 230
 ```
+
+## Step 4: radiator valves, and commands from the cloud to the device
+
+**Learn** (`--cls trv`, 25 valves, three models): the models share `local_temperature`, `occupied_heating_setpoint`,
+`system_mode`, `battery`; `running_state` and `external_temperature_input` come from two of the three, the valve
+position from one. **Disagreements**: `away_preset_temperature` is declared numeric and sent as a string by one model;
+`smart_temperature_control` arrives as a bool from one model and a string from another; `internal_heating_setpoint`
+is sent but not declared. Schema: the readings most models share, all nullable (a model without one leaves it empty).
+
+**Implement the type:** one `houseTables` entry (10 lines), one `zigbeeFlows` entry (9 lines, change-only source),
+one line in Node-RED's `FIELDS`, three Telegraf fields (+ heat/idle to 1/0), panel 4
+(`grafana/house-step4-valves.png`). Replay of capture hours 0–6, all four types: TRV **2,825 raw → 355 after
+change-only → 359 rows**; climate +209, light +258 (both exactly what Node-RED forwarded), plugs +2,181, unhandled +0.
+
+**Cloud to device.** A command published in Azure arrives at the device through the same edge, in reverse:
+
+```
+Event Grid  cmd/<site>/zigbee2mqtt/<device>/set  {"state":"ON","brightness":77}
+  -> data flow eventgrid-to-zigbee (allow-listed keys)  -> AIO  lab/<site>/house/zigbee2mqtt/<device>/set
+  -> bridge IN (Mosquitto)  -> house broker  zigbee2mqtt/<device>/set  -> (SIMULATED) Zigbee2MQTT
+  <- state echo on zigbee2mqtt/<device>  <- bridge OUT  <- AIO  lab/<site>/house/zigbee2mqtt/<device>  (and to Delta)
+```
+
+- **The command schema** (`lab-house-zigbee-set-command` v1, JSON Schema in the same registry): `state`
+  (ON/OFF/TOGGLE), `brightness` 0–254, `color_temp` 150–500, `transition`, `occupied_heating_setpoint` 5–35, nothing else.
+- **Who may write what**, three gates: Event Grid topic space (`cmd/#`); the data flow copies only the schema's keys;
+  AIO authorization lets the bridge subscribe to `lab/<site>/house/zigbee2mqtt/+/set` only; the Mosquitto bridge brings in
+  `zigbee2mqtt/+/set` only (never `/get`, `bridge/request`, `homeassistant/#`).
+- **No radio in the lab**: `tools/z2m_responder.py` (in the `house-sim` pod) answers like Zigbee2MQTT: validates the
+  `/set`, applies it to the device's last known state, publishes the state echo with a fresh `last_seen`; a bad value gets
+  no echo. **It is simulated.**
+
+`scripts/house-command-test.sh` (Event Grid on for the test, then `scripts/sinks-off.sh`):
+
+| Test | Result |
+|---|---|
+| Light `{"state":"ON","brightness":77}` | at the edge at 01:11:22, echo `ON/77` at 01:11:22.7: **under a second**, Event Grid to device and back |
+| TRV `{"occupied_heating_setpoint":21.5}` | echo with 21.5 three seconds later |
+| `{"state":"OFF","color":"red"}` | `color` stripped by the flow; the device saw `{"state":"OFF"}` and echoed it |
+| `{"brightness":999}` | **passed the edge**, rejected by the device side (no echo). See the trap below |
+| House broker down 30 s, command sent | reached the AIO broker, **never reached the house**: lost (the bridge's session is `cleansession true`, nothing queues for it) |
+| Command data flow down (pod deleted), command sent | **queued by Event Grid** for the flow's persistent session and delivered when the pod came back (8–10 s later in one run, 2–3 s in another) |
+| Same, with a 3 s MQTT message expiry | delivered: the outage was only 2–3 s. Expiry is **not proven** |
+
+**Correlation.** Zigbee2MQTT's `/set` carries no command id, and its state echo doesn't say which command caused it.
+Correlate on the device and the requested values within a time window (what the test does). For exact matching,
+put an id in the cloud command and keep it at the edge (a map can copy it into a user property); Zigbee2MQTT won't
+echo it back.
+
+**Trap: a built-in data flow can't validate optional fields.** Any expression that reads a field fails on a message
+without that field ("Expected a Value::Number or a Value::String, but got Empty"), and the message is dropped: the
+combined filter `$2 != () && $2 < 0` (no short-circuit), `if()`, one filter rule per field, and a map with an
+expression all do it. Only a plain copy tolerates an absent field. So the flow allow-lists keys, and ranges are
+checked by the device side (Zigbee2MQTT rejects an invalid write), or in a data flow *graph*, where
+`field ?? default` exists.
+
+**Trap: stacked PRs and a deploying main.** Merging step 2 into `main` made CI deploy main's `broker-external.bicep`
+over the step 4 version minutes later: the bridge's `/set` subscription vanished and commands stopped at the AIO
+broker (no error anywhere; the AIO broker logs list the bridge's subscriptions on reconnect, and `/set` wasn't
+among them). Deploy from one place at a time.
+
+**What did NOT change:** the types of steps 1–3, the dataset, the bridge OUT topics.

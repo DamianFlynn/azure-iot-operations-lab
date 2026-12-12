@@ -54,9 +54,10 @@ data:
       client_id = "telegraf-house-zigbee"
       qos = 0
       data_format = "json"
-      json_string_fields = ["state"]
+      json_string_fields = ["state", "running_state"]
       name_override = "house_zigbee"
-      fieldinclude = ["temperature", "humidity", "brightness", "state", "power", "voltage", "energy_today"]
+      fieldinclude = ["temperature", "humidity", "brightness", "state", "power", "voltage", "energy_today",
+                      "local_temperature", "occupied_heating_setpoint", "running_state"]
       tagexclude = ["topic"]
       [[inputs.mqtt_consumer.topic_parsing]]
         topic = "zigbee2mqtt/+"
@@ -69,6 +70,12 @@ data:
         [processors.enum.mapping.value_mappings]
           ON = 1
           OFF = 0
+      # Step 4: valve heating = 1, idle = 0.
+      [[processors.enum.mapping]]
+        fields = ["running_state"]
+        [processors.enum.mapping.value_mappings]
+          heat = 1
+          idle = 0
     [[outputs.prometheus_client]]
       listen = ":9273"
       metric_version = 2

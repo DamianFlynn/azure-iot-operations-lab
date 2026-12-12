@@ -164,7 +164,11 @@ resource authz 'Microsoft.IoTOperations/instances/brokers/authorizations@2026-10
             }
             {
               method: 'Subscribe'
-              topics: ['lab/{principal.attributes.site}/home/+/+/+/command']
+              topics: [
+                'lab/{principal.attributes.site}/home/+/+/+/command'
+                // Step 4: cloud-to-device commands for Zigbee2MQTT devices, this shape only
+                'lab/{principal.attributes.site}/house/zigbee2mqtt/+/set'
+              ]
             }
           ]
         }

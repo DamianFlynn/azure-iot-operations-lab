@@ -197,6 +197,7 @@ def main():
     pp = sub.add_parser("publish")
     pp.add_argument("topic")
     pp.add_argument("message")
+    pp.add_argument("--expiry", type=int, default=0, help="MQTT 5 message expiry interval, seconds (0 = none)")
     sp = sub.add_parser("subscribe")
     sp.add_argument("topic")
     sp.add_argument("--wait", type=float, default=15, help="seconds to listen")
@@ -225,7 +226,9 @@ def main():
     good = True
     try:
         if args.action == "publish":
-            body = utf8(args.topic) + struct.pack("!H", 1) + (b"" if args.mqtt311 else varint(0)) + args.message.encode()
+            pprops = b"\x02" + struct.pack("!I", args.expiry) if args.expiry else b""  # message expiry interval
+            body = (utf8(args.topic) + struct.pack("!H", 1) + (b"" if args.mqtt311 else varint(len(pprops)) + pprops)
+                    + args.message.encode())
             sock.sendall(packet(0x32, body))  # QoS 1
             first, body = read_packet(sock)
             if first >> 4 == 4:

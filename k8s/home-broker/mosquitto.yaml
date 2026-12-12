@@ -59,6 +59,10 @@ data:
     topic zigbee2mqtt/bridge/info out 1 "" lab/edge01/house/
     topic zigbee2mqtt/bridge/state out 1 "" lab/edge01/house/
     topic zigbee2mqtt/bridge/event out 1 "" lab/edge01/house/
+    # Step 4 (cloud to device): commands IN, this one shape only, never /get, bridge/request or homeassistant/#.
+    # In the lab the only thing that answers is the SIMULATED responder (tools/z2m_responder.py); in a real house
+    # this line switches real devices, so the same allow-list sits in the AIO authorization policy and the data flow.
+    topic zigbee2mqtt/+/set in 1 "" lab/edge01/house/
 
 ---
 apiVersion: apps/v1

@@ -44,6 +44,19 @@
         {"refId": "A", "expr": "house_zigbee_voltage{device=~\"plug-power-.*\"}", "legendFormat": "{{device}} V"},
         {"refId": "B", "expr": "sum(house_zigbee_power{device=~\"plug-power-.*\"})", "legendFormat": "total power (W)"}
       ]
+    },
+    {
+      "id": 4, "type": "timeseries", "title": "Step 4 - radiator valves: how many are heating, average temperature and setpoint",
+      "gridPos": {"x": 12, "y": 9, "w": 12, "h": 9},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"decimals": 1, "unit": "celsius"}, "overrides": [
+        {"matcher": {"id": "byFrameRefID", "options": "A"}, "properties": [{"id": "unit", "value": "none"}, {"id": "decimals", "value": 0}, {"id": "custom.axisPlacement", "value": "right"}, {"id": "custom.drawStyle", "value": "bars"}]}
+      ]},
+      "targets": [
+        {"refId": "A", "expr": "sum(house_zigbee_running_state)", "legendFormat": "valves heating"},
+        {"refId": "B", "expr": "avg(house_zigbee_local_temperature)", "legendFormat": "avg valve temperature"},
+        {"refId": "C", "expr": "avg(house_zigbee_occupied_heating_setpoint)", "legendFormat": "avg setpoint"}
+      ]
     }
   ]
 }

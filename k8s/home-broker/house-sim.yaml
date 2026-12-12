@@ -1,5 +1,6 @@
 # Part 6 (session 7): next to the house-broker stand-in, a pod that hosts the replay (tools/mqtt_replay.py, started
-# by scripts/house-replay.sh with kubectl exec). It talks only to mosquitto.lab-home (the lab stand-in, no real
+# by scripts/house-replay.sh with kubectl exec) and, from step 4, runs the SIMULATED Zigbee2MQTT command responder
+# (tools/z2m_responder.py) as its main process. It talks only to mosquitto.lab-home (the lab stand-in, no real
 # bridge behind it). The capture files are copied in
 # at run time by scripts/house-replay.sh (they are private and never in this repo); the tools come from the
 # ConfigMap house-sim-tools (created by scripts/house-replay.sh from tools/).
@@ -16,7 +17,7 @@ spec:
   containers:
     - name: sim
       image: docker.io/library/python:3.13-alpine@sha256:758d04216452bb905dc25d2c34792b88c111eb4306b754a4cabb655293fca8a5 # 3.13-alpine
-      command: ["sleep", "86400"]
+      command: ["python3", "-u", "-I", "/tools/z2m_responder.py", "--host", "mosquitto.lab-home.svc.cluster.local"]
       resources:
         requests: {cpu: 20m, memory: 64Mi}
         limits: {memory: 512Mi}

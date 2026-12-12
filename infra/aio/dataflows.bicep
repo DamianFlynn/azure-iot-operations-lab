@@ -339,6 +339,15 @@ var zigbeeFlows = [
     drop: '$1 != "plug" || str::substring($2, 17, 18) != "0"'
     fields: ['state', 'power', 'current', 'voltage', 'energy_today', 'total_energy']
   }
+  {
+    // Step 4: radiator valves, change-only (Home Assistant's room-temperature writes echo back: 75 % repeat).
+    cls: 'trv'
+    table: 'zigbee-trv'
+    source: zigbeeEdgeSource
+    drop: '$1 != "trv"'
+    fields: ['local_temperature', 'occupied_heating_setpoint', 'running_state', 'system_mode', 'heating_valve_position'
+             'external_temperature_input', 'battery']
+  }
 ]
 resource houseZigbee 'Microsoft.IoTOperations/instances/dataflowProfiles/dataflows@2026-10-01' = [for z in zigbeeFlows: {
   parent: profile
@@ -390,6 +399,45 @@ resource houseUnhandled 'Microsoft.IoTOperations/instances/dataflowProfiles/data
         }
       }
       { operationType: 'Destination', destinationSettings: { endpointRef: adls.name, dataDestination: 'house-zigbee-unhandled' } }
+    ]
+  }
+}
+
+// --- Step 4: cloud to device (switch: Event Grid) ---
+// cmd/<site>/zigbee2mqtt/<device>/set {json} -> lab/<site>/house/zigbee2mqtt/<device>/set -> the bridge (IN) ->
+// zigbee2mqtt/<device>/set on the house broker. The flow is the edge's gate on what the cloud may say: it DROPS a
+// command with a value outside the registered command schema (lab-house-zigbee-set-command) and copies only the
+// known keys (anything else in the payload is not passed on).
+resource eventGridToZigbee 'Microsoft.IoTOperations/instances/dataflowProfiles/dataflows@2026-10-01' = if (enableEventGrid) {
+  parent: profile
+  name: 'eventgrid-to-zigbee'
+  extendedLocation: extendedLocation
+  properties: {
+    mode: 'Enabled'
+    operations: [
+      { operationType: 'Source', sourceSettings: { endpointRef: egEndpoint.name, dataSources: ['cmd/+/zigbee2mqtt/+/set'] } }
+      {
+        operationType: 'BuiltInTransformation'
+        builtInTransformationSettings: {
+          // Allow-list the keys: only these are copied, anything else in the command is not passed on. RANGES can't be
+          // checked here: in a built-in data flow any expression (filter or map, with &&, if(), or one rule per field)
+          // fails on a message that lacks one of its inputs ("Expected a Value::Number or a Value::String, but got
+          // Empty") and the command is dropped, so optional fields can only be copied. Range checks: the device side
+          // (Zigbee2MQTT rejects an invalid /set; the lab's simulated responder does the same), or a data flow GRAPH,
+          // where `field ?? default` handles absent fields.
+          map: [
+            { inputs: ['state'], output: 'state' }
+            { inputs: ['brightness'], output: 'brightness' }
+            { inputs: ['color_temp'], output: 'color_temp' }
+            { inputs: ['transition'], output: 'transition' }
+            { inputs: ['occupied_heating_setpoint'], output: 'occupied_heating_setpoint' }
+          ]
+        }
+      }
+      {
+        operationType: 'Destination'
+        destinationSettings: { endpointRef: 'default', dataDestination: 'lab/\${inputTopic.2}/house/zigbee2mqtt/\${inputTopic.4}/set' }
+      }
     ]
   }
 }

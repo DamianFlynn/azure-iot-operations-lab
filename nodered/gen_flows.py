@@ -107,6 +107,8 @@ CHANGE_ONLY = r"""// Change-only filter for the house stream. The device type co
 const FIELDS = {
   climate: ["temperature", "humidity", "battery"],
   light: ["state", "brightness", "color_temp", "color_mode"],
+  trv: ["local_temperature", "occupied_heating_setpoint", "running_state", "system_mode", "heating_valve_position",
+        "external_temperature_input", "battery"],
 };
 const parts = msg.topic.split("/");
 const rest = parts.slice(3).join("/");

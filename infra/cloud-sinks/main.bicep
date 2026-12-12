@@ -325,7 +325,49 @@ var houseTables = [
       f('energy_today', 'double'), f('total_energy', 'double')
     ])
   }
+  {
+    // Step 4: radiator valves (three models with different key sets: the readings most of them share, all nullable).
+    name: 'zigbee-trv'
+    description: 'Thermostatic radiator valves'
+    fields: concat(zigbeeCommon, [
+      f('local_temperature', 'double'), f('occupied_heating_setpoint', 'double'), f('running_state', 'string')
+      f('system_mode', 'string'), f('heating_valve_position', 'double'), f('external_temperature_input', 'double')
+      f('battery', 'double')
+    ])
+  }
 ]
+// Step 4: what the cloud may send TO a Zigbee2MQTT device (cmd/<site>/zigbee2mqtt/<device>/set), as a JSON Schema in
+// the same registry. The data flow eventgrid-to-zigbee enforces the same keys and ranges at the edge.
+resource zigbeeCommandSchema 'Microsoft.DeviceRegistry/schemaRegistries/schemas@2025-10-01' = {
+  parent: sr
+  name: 'lab-house-zigbee-set-command'
+  properties: {
+    displayName: 'Lab house: Zigbee2MQTT set command (cloud to device)'
+    description: 'Payload of cmd/<site>/zigbee2mqtt/<device>/set: the subset of Zigbee2MQTT /set the cloud may use.'
+    format: 'JsonSchema/draft-07'
+    schemaType: 'MessageSchema'
+  }
+}
+resource zigbeeCommandSchemaV1 'Microsoft.DeviceRegistry/schemaRegistries/schemas/schemaVersions@2025-10-01' = {
+  parent: zigbeeCommandSchema
+  name: '1'
+  properties: {
+    description: 'v1: lights (state, brightness, color_temp, transition), TRVs (occupied_heating_setpoint), plugs (state)'
+    schemaContent: string({
+      '$schema': 'http://json-schema.org/draft-07/schema#'
+      type: 'object'
+      additionalProperties: false
+      minProperties: 1
+      properties: {
+        state: { type: 'string', enum: ['ON', 'OFF', 'TOGGLE'] }
+        brightness: { type: 'number', minimum: 0, maximum: 254 }
+        color_temp: { type: 'number', minimum: 150, maximum: 500 }
+        transition: { type: 'number', minimum: 0, maximum: 300 }
+        occupied_heating_setpoint: { type: 'number', minimum: 5, maximum: 35 }
+      }
+    })
+  }
+}
 resource houseContainers 'Microsoft.Storage/storageAccounts/blobServices/containers@2025-01-01' = [for t in houseTables: {
   parent: blobSvc
   name: 'house-${t.name}'
