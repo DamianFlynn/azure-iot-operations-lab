@@ -40,7 +40,7 @@ case "$layer" in
           --template-file "$root/infra/aio/broker-external.bicep") ;;
   cloud-sinks)
     # Paid parts only when asked: LAB_EVENTHUBS=true / LAB_EVENTGRID=true (then scripts/sinks-off.sh after).
-    # LAB_EG_PROBE_THUMB: SHA-256 thumbprint of the Event Grid test client certificate (scripts/dataflow-test.sh).
+    # LAB_EG_PROBE_THUMB: SHA-256 thumbprint of the Event Grid test client certificate (scripts/eventgrid-probe-cert.sh).
     args=(deployment group --resource-group "$LAB_RG" --name "sinks-$stamp"
           --template-file "$root/infra/cloud-sinks/main.bicep"
           --parameters operatorPrincipalId="$("$AZ" ad signed-in-user show --query id -o tsv)"

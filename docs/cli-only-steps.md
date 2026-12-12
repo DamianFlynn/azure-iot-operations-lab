@@ -137,7 +137,7 @@ The data flow endpoint has no username field and generates its own client id. Le
 |---|---|---|---|---|
 | 41 | Cloud sinks: Delta container + schema (always); Event Hubs and Event Grid (switches) | **Bicep** (`infra/cloud-sinks`) | | `LAB_EVENTHUBS=true LAB_EVENTGRID=true LAB_EG_PROBE_THUMB=<sha256> scripts/deploy.sh cloud-sinks` |
 | 42 | Data flow profile, endpoints, flows | **Bicep** (`infra/aio/dataflows.bicep`) | | `LAB_EVENTHUBS=true LAB_EVENTGRID=true scripts/deploy.sh dataflows` |
-| 43 | Event Grid test client certificate | openssl | Key material stays off the repo | in the session journal; thumbprint into `LAB_EG_PROBE_THUMB` |
+| 43 | Event Grid test client certificate | openssl | Key material stays off the repo | `export LAB_EG_PROBE_THUMB=$(scripts/eventgrid-probe-cert.sh)`. **Not run against Event Grid**: the lab's certificate was made by hand, and this script was written afterwards |
 | 44 | End-to-end test | probe through the Arc tunnel and on Event Grid | | `scripts/dataflow-test.sh`; Delta via `az storage fs file list … --auth-mode login` |
 | 45 | Telegraf exporter, its client certificate, and the managed Prometheus scrape job | openssl + kubectl (`k8s/device-metrics/`) | Key material and Kubernetes objects; ama-metrics reads the ConfigMap by name | `scripts/device-metrics.sh` |
 | 46 | Grafana dashboard import and panel render | Grafana HTTP API with an Entra token | Grafana content isn't ARM | `scripts/grafana-dashboard.sh` (Grafana on) |

@@ -107,7 +107,8 @@ scripts/broker-external-test.sh                        # 11 cases from the opera
 scripts/home-broker.sh                                 # certs, Mosquitto, simulated ESP32
 scripts/home-broker-test.sh                            # AIO side, through the Arc tunnel
 # data flows to the cloud and back (paid sinks only for a test: scripts/sinks-off.sh after)
-LAB_EVENTHUBS=true LAB_EVENTGRID=true LAB_EG_PROBE_THUMB=<sha256> scripts/deploy.sh cloud-sinks
+export LAB_EG_PROBE_THUMB=$(scripts/eventgrid-probe-cert.sh)   # test client certificate for Event Grid
+LAB_EVENTHUBS=true LAB_EVENTGRID=true scripts/deploy.sh cloud-sinks
 LAB_EVENTHUBS=true LAB_EVENTGRID=true scripts/deploy.sh dataflows
 scripts/dataflow-test.sh
 scripts/dataflow-enrich.sh                             # enrichment from a state store dataset (datasets/sites.jsonl)
