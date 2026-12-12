@@ -1,0 +1,36 @@
+metadata:
+  $schema: "https://www.schemastore.org/aio-wasm-graph-config-1.0.0.json"
+  name: "House rules"
+  description: "Dusk and cold: two automations with their memory in the state store"
+  version: "0.1.0"
+  vendor: "azure-iot-operations-lab"
+moduleRequirements:
+  apiVersion: "1.1.0"
+  runtimeVersion: "1.1.0"
+moduleConfigurations:
+  - name: houserules/map
+    parameters:
+      rules:
+        name: rules
+        description: "rules/house-rules.json as one string"
+      engine:
+        name: engine
+        description: "which entry of `targets` this graph drives"
+operations:
+  - operationType: source
+    name: source
+  - operationType: map
+    name: houserules/map
+    module: "lab/houserules:__TAG__"
+  - operationType: filter
+    name: houserules/filter
+    module: "lab/houserules:__TAG__"
+  - operationType: sink
+    name: sink
+connections:
+  - from: { name: source }
+    to: { name: houserules/map }
+  - from: { name: houserules/map }
+    to: { name: houserules/filter }
+  - from: { name: houserules/filter }
+    to: { name: sink }
