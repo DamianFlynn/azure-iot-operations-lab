@@ -69,6 +69,18 @@
         {"refId": "A", "expr": "sum(last_over_time(house_zigbee_availability_state[24h]))", "legendFormat": "devices online"},
         {"refId": "B", "expr": "avg(house_zigbee_linkquality)", "legendFormat": "avg link quality (0-255)"}
       ]
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "Step 6 - C-Bus groups on, and the average level of those that are on",
+      "gridPos": {"x": 12, "y": 18, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"decimals": 0}, "overrides": [
+        {"matcher": {"id": "byFrameRefID", "options": "B"}, "properties": [{"id": "custom.axisPlacement", "value": "right"}, {"id": "min", "value": 0}, {"id": "max", "value": 100}, {"id": "unit", "value": "percent"}]}
+      ]},
+      "targets": [
+        {"refId": "A", "expr": "sum(house_cbus_state_value)", "legendFormat": "C-Bus groups on"},
+        {"refId": "B", "expr": "avg(house_cbus_brightness_value > 0)", "legendFormat": "avg level of lit groups (%)"}
+      ]
     }
   ]
 }

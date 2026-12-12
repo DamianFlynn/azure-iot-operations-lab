@@ -82,11 +82,37 @@ data:
         [processors.enum.mapping.value_mappings]
           online = 1
           offline = 0
-    # Step 2: on/off as a number Prometheus can keep.
+    # Step 6: C-Bus (cbus2-mqtt), plain text per group: brightness 0-100 and state ON/OFF.
+    #   house_cbus_brightness_value{group="cbus_254_56_1"} 65
+    [[inputs.mqtt_consumer]]
+      servers = ["tcp://mosquitto.lab-home.svc.cluster.local:1883"]
+      topics = ["cbus/light/+/+/brightness"]
+      client_id = "telegraf-house-cbus-brightness"
+      qos = 0
+      data_format = "value"
+      data_type = "float"
+      name_override = "house_cbus_brightness"
+      tagexclude = ["topic"]
+      [[inputs.mqtt_consumer.topic_parsing]]
+        topic = "cbus/light/+/+/brightness"
+        tags = "_/_/_/group/_"
+    [[inputs.mqtt_consumer]]
+      servers = ["tcp://mosquitto.lab-home.svc.cluster.local:1883"]
+      topics = ["cbus/light/+/+/state"]
+      client_id = "telegraf-house-cbus-state"
+      qos = 0
+      data_format = "value"
+      data_type = "string"
+      name_override = "house_cbus_state"
+      tagexclude = ["topic"]
+      [[inputs.mqtt_consumer.topic_parsing]]
+        topic = "cbus/light/+/+/state"
+        tags = "_/_/_/group/_"
+    # Step 2: on/off as a number Prometheus can keep (step 6: and the C-Bus state, field "value").
     [[processors.enum]]
-      namepass = ["house_zigbee"]
+      namepass = ["house_zigbee", "house_cbus_state"]
       [[processors.enum.mapping]]
-        fields = ["state"]
+        fields = ["state", "value"]
         [processors.enum.mapping.value_mappings]
           ON = 1
           OFF = 0

@@ -348,6 +348,17 @@ var houseTables = [
     description: 'Zigbee2MQTT bridge events'
     fields: [f('site', 'string'), f('eventType', 'string'), f('deviceId', 'string'), f('label', 'string'), f('sourceTopic', 'string')]
   }
+  {
+    // Step 6: C-Bus, a second bridge with its own shape. Node-RED turns each real group change (state or level; the
+    // hourly poll's repeats dropped) and each trigger event into one record; one table holds both (kind = group|event).
+    name: 'cbus'
+    description: 'C-Bus group changes and trigger events'
+    fields: [
+      f('ts', 'string'), f('site', 'string'), f('deviceId', 'string'), f('kind', 'string'), f('network', 'double')
+      f('application', 'double'), f('group', 'double'), f('state', 'string'), f('brightnessPct', 'double')
+      f('unitType', 'string'), f('eventType', 'string'), f('triggerUnit', 'string'), f('sourceTopic', 'string')
+    ]
+  }
 ]
 // Step 5: schema evolution. The climate table v2 adds linkquality (radio signal, 0-255), sent in every message but
 // not kept in v1. v1 stays registered, so a flow still on :1 keeps working while the new one moves to :2.

@@ -100,6 +100,7 @@ flows = [
 # In:  lab/<site>/house/#  (the house broker's Zigbee2MQTT topics, bridged in; retained bridge/devices first)
 # Out: lab/<site>/house-edge/zigbee2mqtt/<name>  the ORIGINAL payload, only when one of its type's mapped values
 #                                                 changed (plugs: downsampled by their data flow instead)
+#      lab/<site>/house-edge/cbus/record/<group>  step 6: one cloud-shaped record per real C-Bus change or event
 #      lab/<site>/house-edge/stats                messages and bytes in and out, every 60 s
 CHANGE_ONLY = r"""// Change-only filter for the house stream. The device type comes from the retained zigbee2mqtt/bridge/devices
 // document (by what a device exposes, not its model), so new or renamed devices need no code change.
@@ -145,6 +146,32 @@ if (rest === "zigbee2mqtt/bridge/devices") {
       if (st.last[rest] !== key) { st.last[rest] = key; emit(base + rest, raw); }
     }
   }
+// Step 6: C-Bus (cbus2-mqtt). A group's state and level arrive as two plain-text topics, re-sent by an hourly poll even
+// when nothing changed. Kept: a real change, as ONE cloud-shaped record (every field present, null when not known, so
+// the data flow can copy it as is); the unit type from the retained attributes; every trigger event.
+} else if (/^cbus\/light\/[^/]+\/[^/]+\/attributes$/.test(rest)) {
+  st.attrs = st.attrs || {};
+  try { st.attrs[parts[6]] = JSON.parse(raw); } catch (e) { }
+} else if (/^cbus\/light\/[^/]+\/[^/]+\/(state|brightness)$/.test(rest)) {
+  if (st.last[rest] !== raw) {             // the hourly poll republishes unchanged levels: drop those
+    st.last[rest] = raw;
+    const g = parts[6], kind = parts[7], a = (st.attrs || {})[g] || {};
+    const nag = g.replace(/^cbus_/, "").split("_").map(Number);
+    emit(base + "cbus/record/" + g, JSON.stringify({
+      ts: new Date().toISOString(), site: parts[1], deviceId: g, kind: "group",
+      network: nag[0], application: nag[1], group: nag[2],
+      state: kind === "state" ? raw : null, brightnessPct: kind === "brightness" ? Number(raw) : null,
+      unitType: a.unit_type || null, eventType: null, triggerUnit: null}));
+  }
+} else if (/^cbus\/event\/[^/]+\/[^/]+\/state$/.test(rest)) {
+  let e = {};
+  try { e = JSON.parse(raw); } catch (x) { }
+  const g = parts[6];
+  const nag = g.replace(/^cbus_/, "").split("_").map(Number);
+  emit(base + "cbus/record/" + g, JSON.stringify({
+    ts: new Date().toISOString(), site: parts[1], deviceId: g, kind: "event",
+    network: nag[0], application: nag[1], group: nag[2], state: null, brightnessPct: null, unitType: null,
+    eventType: e.event_type || null, triggerUnit: e.trigger_unit || null}));
 }
 if (Date.now() - st.t > 60000) {
   st.t = Date.now();
@@ -157,7 +184,7 @@ return [out];
 HT = "a1b2c3d4e5f60100"
 flows += [
     {"id": HT, "type": "tab", "label": "House: change-only", "disabled": False,
-     "info": "Replayed house: forwards Zigbee2MQTT state only when a mapped value changes (part 7)."},
+     "info": "Replayed house: forwards Zigbee2MQTT state only when a mapped value changes, and C-Bus changes and events as records (part 7)."},
     {"id": n(0x101), "type": "comment", "z": HT, "name": "REPLAYED house capture: see tools/mqtt_replay.py", "info": "",
      "x": 230, "y": 40, "wires": []},
     {"id": n(0x102), "type": "mqtt in", "z": HT, "name": f"lab/{SITE}/house/#", "topic": f"lab/{SITE}/house/#", "qos": "1",

@@ -63,6 +63,14 @@ data:
     # In the lab the only thing that answers is the SIMULATED responder (tools/z2m_responder.py); in a real house
     # this line switches real devices, so the same allow-list sits in the AIO authorization policy and the data flow.
     topic zigbee2mqtt/+/set in 1 "" lab/edge01/house/
+    # Step 6: C-Bus (cbus2-mqtt), a second bridge in the same house with its own layout. State OUT: per group state,
+    # brightness and attributes, and trigger events. Commands IN: switch and level, nothing else.
+    topic cbus/light/+/+/state out 1 "" lab/edge01/house/
+    topic cbus/light/+/+/brightness out 1 "" lab/edge01/house/
+    topic cbus/light/+/+/attributes out 1 "" lab/edge01/house/
+    topic cbus/event/+/+/state out 1 "" lab/edge01/house/
+    topic cbus/light/+/+/set in 1 "" lab/edge01/house/
+    topic cbus/light/+/+/brightness/set in 1 "" lab/edge01/house/
 
 ---
 apiVersion: apps/v1

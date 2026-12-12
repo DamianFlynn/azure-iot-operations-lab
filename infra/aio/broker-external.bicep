@@ -160,6 +160,8 @@ resource authz 'Microsoft.IoTOperations/instances/brokers/authorizations@2026-10
                 'lab/{principal.attributes.site}/home/+/status'
                 // Part 6 (house, step 0): Zigbee2MQTT topics as the house publishes them
                 'lab/{principal.attributes.site}/house/zigbee2mqtt/#'
+                // Step 6: C-Bus (cbus2-mqtt) state and trigger events
+                'lab/{principal.attributes.site}/house/cbus/#'
               ]
             }
             {
@@ -168,6 +170,9 @@ resource authz 'Microsoft.IoTOperations/instances/brokers/authorizations@2026-10
                 'lab/{principal.attributes.site}/home/+/+/+/command'
                 // Step 4: cloud-to-device commands for Zigbee2MQTT devices, this shape only
                 'lab/{principal.attributes.site}/house/zigbee2mqtt/+/set'
+                // Step 6: C-Bus group switch and level, these two shapes only
+                'lab/{principal.attributes.site}/house/cbus/light/+/+/set'
+                'lab/{principal.attributes.site}/house/cbus/light/+/+/brightness/set'
               ]
             }
           ]

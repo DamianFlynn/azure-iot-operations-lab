@@ -331,3 +331,59 @@ but not the step 4 command flow that uses it. The operator then failed to reconc
 and never ran. Deleting the stale flow fixed it within a minute; `sinks-off.sh` now deletes the command flows too.
 
 **What did NOT change:** the light, plug and valve flows and tables, the dataset, the bridge, Node-RED.
+
+## Step 6: C-Bus, a second bridge with a different shape
+
+The house's C-Bus lighting has its own MQTT bridge (cbus2-mqtt) and nothing in common with Zigbee2MQTT's layout:
+
+| Topic | Payload |
+|---|---|
+| `cbus/light/cbus2-mqtt/<group>/state` | `ON` / `OFF`, plain text |
+| `cbus/light/cbus2-mqtt/<group>/brightness` | `0`–`100`, plain text |
+| `cbus/light/cbus2-mqtt/<group>/attributes` | JSON, retained: unit type (dimmer, relay), unit model |
+| `cbus/event/cbus2-mqtt/<group>/state` | JSON trigger event (event type, trigger unit) |
+| `cbus/light/cbus2-mqtt/<group>/set`, `.../brightness/set` | commands IN, plain text |
+
+The group id is `cbus_<network>_<application>_<group>`. An **hourly poll** re-sends every group's state and level
+whether or not anything changed: of 2,490 state and level messages in the day, **428 are real changes** (83 % are the
+poll repeating itself).
+
+**The cloud shape** (proposed, kept small): one table `house-cbus`, one row per real change or trigger event:
+`ts, site, deviceId (the group id), kind (group|event), network, application, group, state, brightnessPct,
+unitType, eventType, triggerUnit, sourceTopic`. Two plain-text topics per group don't fit a data flow's JSON map, so
+Node-RED (the same "change-only" tab) does the shaping: it drops a state or level equal to the last one, adds the unit
+type from the retained attributes, and publishes **one record with every field present** (null when not known) on
+`lab/<site>/house-edge/cbus/record/<group>`. The data flow `house-cbus` is then a plain copy, which can't trip over an
+absent field (step 4's trap).
+
+**Added:** bridge OUT and IN topics (8 lines), AIO authorization (3 topics), the Node-RED branch (25 lines), one
+table, one flow, two command flows behind the Event Grid switch, Telegraf C-Bus inputs, panel 6
+(`grafana/house-step6-cbus.png`). 155 lines across eight files, plus a command test.
+
+**Check** (the C-Bus day, `--speed 60 --collapse-gaps 60 --only cbus/`): 2,574 light messages and 13 events sent;
+**441 rows = 428 changes + 13 events**, exactly the count `house_traffic_stats.py` predicts from the capture; unit
+type filled on group rows.
+
+**Fewer messages, more bytes.** On the AIO broker: 2,605 raw C-Bus messages, 19.4 KB (one word per message). After
+Node-RED: 449 records (the 441 plus 8 from the command test's echoes), **100 KB**: every record is a JSON document
+with all thirteen fields. For C-Bus the shaping cuts messages by 83 % and multiplies bytes by five. Per message
+billing (Event Hubs ingress) wins; per byte the raw form was smaller, and Delta's columnar compression on the
+landing side is what makes the record shape cheap to store. Zigbee is the other way round (its raw messages are
+large JSON documents, so dropping them cuts bytes too).
+
+Zigbee device tables unchanged; availability **+296 = 4 x 74**: each restart of this
+step's deploy (the data flow pod, the bridge) delivered the retained snapshot once more (step 5).
+
+**A C-Bus group command from the cloud** (`scripts/house-cbus-command-test.sh`, Event Grid on for the test, then
+`scripts/sinks-off.sh`): `cmd/<site>/cbus/<group>/set ON` and `cmd/<site>/cbus/<group>/brightness/set 40` go through two
+data flows to `lab/<site>/house/cbus/light/cbus2-mqtt/<group>/...` and the bridge to the **SIMULATED** responder,
+which echoes state and level. cbus2-mqtt takes plain text, so there's no key allow-list: the gate is the topic shape,
+held in three places (the flows' sources, AIO authorization, the bridge's two IN topics).
+
+| Test | Result |
+|---|---|
+| switch and level, three groups | **6 of 6 delivered** and echoed (`ON` -> state ON, level 100; level 40 -> state ON, level 40) |
+| latency, Event Grid to echo | under a second to 5 s for four, **20 s and 64 s** for two; cause not found (the flows were 1–6 minutes old) |
+| `cmd/<site>/cbus/<group>/attributes/set` (not an allowed shape) | **never reached the edge**, 3 of 3: no flow takes that topic |
+
+**What did NOT change:** every Zigbee2MQTT schema, table and flow; the dataset.

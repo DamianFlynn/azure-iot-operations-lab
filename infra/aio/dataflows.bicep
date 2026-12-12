@@ -461,6 +461,33 @@ resource houseBridgeEvent 'Microsoft.IoTOperations/instances/dataflowProfiles/da
   }
 }
 
+// --- Step 6: C-Bus (cbus2-mqtt) ---
+// Its raw shape is two plain-text topics per group (state ON/OFF, brightness 0-100) re-sent by an hourly poll. Node-RED
+// (tab "House: change-only") keeps real changes and every trigger event as one record with every field present, on
+// lab/<site>/house-edge/cbus/record/<group>, so this flow is a plain copy: nothing here can fail on an absent field.
+var cbusFields = ['ts', 'site', 'deviceId', 'kind', 'network', 'application', 'group', 'state', 'brightnessPct', 'unitType'
+                  'eventType', 'triggerUnit']
+resource houseCbus 'Microsoft.IoTOperations/instances/dataflowProfiles/dataflows@2026-10-01' = {
+  parent: profile
+  name: 'house-cbus'
+  extendedLocation: extendedLocation
+  properties: {
+    mode: 'Enabled'
+    operations: [
+      { operationType: 'Source', sourceSettings: { endpointRef: 'default', dataSources: ['lab/+/house-edge/cbus/record/+'] } }
+      {
+        operationType: 'BuiltInTransformation'
+        builtInTransformationSettings: {
+          map: concat(map(cbusFields, k => { inputs: [k], output: k }), [{ inputs: ['$metadata.topic'], output: 'sourceTopic' }])
+          serializationFormat: 'Delta'
+          schemaRef: 'aio-sr://${schemaNamespace}/lab-house-cbus-delta:1'
+        }
+      }
+      { operationType: 'Destination', destinationSettings: { endpointRef: adls.name, dataDestination: 'house-cbus' } }
+    ]
+  }
+}
+
 // --- Step 4: cloud to device (switch: Event Grid) ---
 // cmd/<site>/zigbee2mqtt/<device>/set {json} -> lab/<site>/house/zigbee2mqtt/<device>/set -> the bridge (IN) ->
 // zigbee2mqtt/<device>/set on the house broker. The flow is the edge's gate on what the cloud may say: it DROPS a
@@ -495,6 +522,39 @@ resource eventGridToZigbee 'Microsoft.IoTOperations/instances/dataflowProfiles/d
       {
         operationType: 'Destination'
         destinationSettings: { endpointRef: 'default', dataDestination: 'lab/\${inputTopic.2}/house/zigbee2mqtt/\${inputTopic.4}/set' }
+      }
+    ]
+  }
+}
+// Step 6: C-Bus group commands. cbus2-mqtt takes plain text (ON|OFF, a level 0-100), not JSON, so there's nothing for
+// a map to allow-list: the gate is the topic shape (two shapes, here, in the AIO authorization and in the bridge),
+// and cbus2-mqtt ignores anything else. cmd/<site>/cbus/<group>/set and cmd/<site>/cbus/<group>/brightness/set.
+resource eventGridToCbus 'Microsoft.IoTOperations/instances/dataflowProfiles/dataflows@2026-10-01' = if (enableEventGrid) {
+  parent: profile
+  name: 'eventgrid-to-cbus'
+  extendedLocation: extendedLocation
+  properties: {
+    mode: 'Enabled'
+    operations: [
+      { operationType: 'Source', sourceSettings: { endpointRef: egEndpoint.name, dataSources: ['cmd/+/cbus/+/set'] } }
+      {
+        operationType: 'Destination'
+        destinationSettings: { endpointRef: 'default', dataDestination: 'lab/\${inputTopic.2}/house/cbus/light/cbus2-mqtt/\${inputTopic.4}/set' }
+      }
+    ]
+  }
+}
+resource eventGridToCbusLevel 'Microsoft.IoTOperations/instances/dataflowProfiles/dataflows@2026-10-01' = if (enableEventGrid) {
+  parent: profile
+  name: 'eventgrid-to-cbus-level'
+  extendedLocation: extendedLocation
+  properties: {
+    mode: 'Enabled'
+    operations: [
+      { operationType: 'Source', sourceSettings: { endpointRef: egEndpoint.name, dataSources: ['cmd/+/cbus/+/brightness/set'] } }
+      {
+        operationType: 'Destination'
+        destinationSettings: { endpointRef: 'default', dataDestination: 'lab/\${inputTopic.2}/house/cbus/light/cbus2-mqtt/\${inputTopic.4}/brightness/set' }
       }
     ]
   }
