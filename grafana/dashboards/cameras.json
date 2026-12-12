@@ -1,0 +1,55 @@
+{
+ "uid": "iotlab-cameras",
+ "title": "Cameras (ONVIF events via the Akri connector, Azure IoT Operations lab)",
+ "description": "Events from the connector for ONVIF, counted at the edge by Telegraf -> managed Prometheus (Azure Monitor workspace). camera-sim is SIMULATED. See docs/akri-cameras.md.",
+ "tags": ["iot-lab", "akri", "cameras"],
+ "timezone": "utc",
+ "schemaVersion": 39,
+ "refresh": "30s",
+ "time": {"from": "now-45m", "to": "now"},
+ "templating": {
+  "list": [
+   {"name": "datasource", "label": "Prometheus", "type": "datasource", "query": "prometheus", "current": {}},
+   {
+    "name": "camera", "label": "Camera", "type": "query",
+    "datasource": {"type": "prometheus", "uid": "${datasource}"},
+    "query": {"query": "label_values(camera_events_detections, camera)", "refId": "camera"},
+    "definition": "label_values(camera_events_detections, camera)",
+    "refresh": 2, "includeAll": false, "multi": false,
+    "current": {"text": "camera-sim", "value": "camera-sim"}
+   }
+  ]
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "timeseries",
+   "title": "Detections by type, per 5 minutes ($camera)",
+   "gridPos": {"x": 0, "y": 0, "w": 16, "h": 9},
+   "datasource": {"type": "prometheus", "uid": "${datasource}"},
+   "fieldConfig": {
+    "defaults": {
+     "min": 0, "decimals": 0,
+     "custom": {"drawStyle": "bars", "fillOpacity": 70, "lineWidth": 1, "barAlignment": -1, "stacking": {"mode": "normal", "group": "A"}}
+    },
+    "overrides": []
+   },
+   "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi"}},
+   "targets": [
+    {"refId": "A", "expr": "round(sum by (event) (increase(camera_events_detections{camera=\"$camera\"}[5m])))", "legendFormat": "{{event}}", "interval": "5m"}
+   ]
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Detections since the counter started ($camera)",
+   "gridPos": {"x": 16, "y": 0, "w": 8, "h": 9},
+   "datasource": {"type": "prometheus", "uid": "${datasource}"},
+   "fieldConfig": {"defaults": {"decimals": 0, "color": {"mode": "fixed", "fixedColor": "blue"}}, "overrides": []},
+   "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "textMode": "value_and_name", "graphMode": "none"},
+   "targets": [
+    {"refId": "A", "expr": "sum by (event) (camera_events_detections{camera=\"$camera\"})", "legendFormat": "{{event}}"}
+   ]
+  }
+ ]
+}

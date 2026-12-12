@@ -51,6 +51,10 @@ for p in $(python3 -I -c "import json,sys; print(' '.join(str(x['id']) for x in 
              "$root/grafana/dashboards/house.json"); do
   RANGE="${HOUSE_RANGE:-45m}" render iotlab-house "$p" "house-panel-$p"
 done
+# Akri cameras: CAMERA picks one (default: the simulated camera).
+for p in 1 2; do
+  RANGE="${CAMERA_RANGE:-45m}" render iotlab-cameras "$p" "${CAMERA:-camera-sim}-panel-$p" "&var-camera=${CAMERA:-camera-sim}"
+done
 # The log panels (Azure Monitor datasource, Container insights tables) query at subscription scope through the
 # dashboard's `subscriptionId` textbox. Off by default: their content is raw pod logs, for a private check only.
 if [ "${AIO_LOG_PANELS:-}" = 1 ]; then

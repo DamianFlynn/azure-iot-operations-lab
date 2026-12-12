@@ -137,3 +137,88 @@ The flow takes the time, the asset and the ONVIF topic from the message properti
 **Check**: the simulator raised 18 events in four minutes (16 motion, 2 tamper); the table had 18 rows over the same
 window, and the last commit's statistics show the right columns filled.
 
+## Step 4: a panel
+
+`grafana/dashboards/cameras.json`: detections by type per 5 minutes, one camera at a time.
+
+![Detections by type, simulated camera](../grafana/cameras-sim-detections.png)
+
+Ten motions and one tamper per five minutes: the simulator's timer, exactly.
+
+## A real camera
+
+The same three resources with a different address and a login. Nothing about the camera used is in this repository:
+no address, no name, no picture.
+
+| Placeholder | Meaning |
+|---|---|
+| `<camera-ip>` | The camera, on a home network behind a subnet router |
+| `<tailnet>` | The private network the lab server joined to reach it |
+| `<user-secret>`, `<password-secret>` | Key Vault secrets with the camera login |
+
+**Reaching it.** The lab server is in Azure and the camera is at home, so the server joined a Tailscale network as a
+tagged node with a single-use, ephemeral key. The network's policy lets that tag reach the camera on two ports, 554 (RTSP)
+and 8000 (ONVIF), and nothing else. It was tested before anything was configured, from the server and from a pod:
+the two ports answer; the camera's web ports and other addresses at home don't. Pods reach it with no extra work. An
+edge server in the same building needs none of this, only the firewall rule.
+
+**The login.** Synced from Key Vault, referenced by name, never in a manifest:
+
+```bash
+az iot ops secretsync secret set -i <instance> -g <group> --secret-sync-name camera-creds \
+  --secret-map <user-secret>=username --secret-map <password-secret>=password
+```
+
+```bicep
+authentication: {
+  method: 'UsernamePassword'
+  usernamePasswordCredentials: {
+    usernameSecretName: 'camera-creds/username'
+    passwordSecretName: 'camera-creds/password'
+  }
+}
+```
+
+(The ONVIF and media pages still show `--secret target=... source=...`; extension 2.11.2 refuses it and wants
+`--secret-map`.) Use a view-only camera account. Some cameras lock an account after a few failed logins, and the
+connector keeps retrying.
+
+### The detections you can't discover
+
+The camera (a Reolink with built-in detection) tells people, vehicles and animals apart by itself. What each layer knows about that:
+
+| Source | Event topics |
+|---|---|
+| What the connector discovered | `MotionAlarm`, `ImageTooDark/ImagingService` |
+| What the camera advertises (`GetEventProperties`) | those, `CellMotionDetector/Motion`, and two about its own configuration |
+| What the camera **sends** to a subscriber | `MotionAlarm`, `CellMotionDetector/Motion`, `MyRuleDetector/PeopleDetect`, `VehicleDetect`, `DogCatDetect`, `FaceDetect`, `Visitor`, `Package` |
+
+So the AI detections **do** come out over ONVIF, and neither the camera's own list nor discovery mentions them. Add
+them to the asset by hand and the connector delivers them like any other:
+
+```bicep
+{ name: 'person',  dataSource: 'MyRuleDetector/PeopleDetect' }
+{ name: 'vehicle', dataSource: 'MyRuleDetector/VehicleDetect' }
+{ name: 'animal',  dataSource: 'MyRuleDetector/DogCatDetect' }
+```
+
+The `dataSource` is the ONVIF topic without its first part (`tns1:RuleEngine/`). A wrong one isn't refused: the asset
+reports Available and the event just never comes. To see what your own camera sends, subscribe to it once without a
+filter before you write the asset.
+
+The table, the flow and the counter needed no change for the second camera.
+
+## What leaves the edge
+
+| Configuration | Leaves the edge |
+|---|---|
+| Events, as here | Time, camera name, event type, true or false. No picture |
+| Discovery | The camera's make, model, serial number, firmware and stream addresses, as Device Registry resources in Azure. This happens as soon as the device exists |
+| `snapshot-to-mqtt` | Nothing by itself: the picture stops at the edge broker. Anyone who may subscribe there can see it, and a data flow on that topic would send it on |
+| `snapshot-to-fs`, `clip-to-fs` on a local volume | Nothing |
+| The same on a cloud ingest volume | Pictures and video, with sound |
+| `stream-to-rtsps` | Live video, to wherever you point it |
+
+Files to the cloud need Azure Container Storage enabled by Azure Arc: a second extension with its own certificate and
+trust managers, in preview, and no price meter for it was found in the retail price list on 2026-12-12. It was **not**
+installed here. The connector side would be one setting, `cloudIngestPath`, next to the `localSharedPath` this lab uses.

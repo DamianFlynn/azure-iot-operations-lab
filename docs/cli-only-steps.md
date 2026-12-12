@@ -201,3 +201,11 @@ kills both by command line and repeats until the helper stays gone.
 
 **Trap: Container insights files every stderr line as `LogLevel=error`.** The AIO broker writes its informational
 (`<6>`) lines to stderr, so the dashboard's "Error & Warning Logs" panel is mostly informational lines.
+
+## Session 8 (2026-12-12): cameras through the Akri connectors
+
+| # | Step | Bicep or CLI | Why | Command (as run) |
+|---|---|---|---|---|
+| 63 | Resource sync (edge to cloud) | CLI | It looks up the K8 Bridge service principal and gives it a role on the custom location | `az iot ops enable-rsync -n aio-iot-lab-ne -g rg-iot-lab-ne` |
+| 64 | Connector templates, devices, assets | **Bicep** (`infra/aio/cameras.bicep`) | Learn shows the portal, CLI and (for devices and assets) Bicep | `scripts/deploy.sh cameras` |
+| 65 | Camera login into the cluster (real camera only) | CLI | Same secret sync as step 18 | `az iot ops secretsync secret set … --secret-map <vault-secret>=username` |
