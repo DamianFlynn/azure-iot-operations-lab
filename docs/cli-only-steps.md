@@ -107,6 +107,20 @@ applied this: from Learn, not tested.
 | 33 | Reader service account, its `aio-broker-auth/role=reader` annotation, a one-hour token with audience `lab-external-mqtt` | kubectl | Kubernetes objects; tokens are short-lived by design | `scripts/broker-external-test.sh` |
 | 34 | Test from outside the cluster | Arc SSH tunnel + `tools/mqtt5_probe.py` | No port is opened to the internet. The operator host reaches the node's ServiceLB address through `az ssh arc -L` | `scripts/broker-external-test.sh` (11 cases) |
 
+**The client certificates last 30 days, the CA 90.** When one expires, its client can't connect any more: the bridge, Node-RED and
+Telegraf go quiet. `scripts/broker-pki.sh` warns from 7 days before. To renew from the same CA and put the new ones on the
+cluster:
+
+```bash
+scripts/broker-pki.sh --renew
+scripts/home-broker.sh && scripts/device-metrics.sh      # the bridge, Telegraf
+scripts/node-red.sh                                      # Node-RED, when you have it (it runs device-metrics.sh too)
+scripts/eventgrid-probe-cert.sh --renew                  # only for Event Grid tests; redeploy cloud-sinks with the new thumbprint
+```
+
+The broker trusts the CA, not the single certificate, so the listener needs no change. When the CA itself is nearly out, `--renew` refuses: use
+`--rotate` and repeat the steps that use certificates. The renewal was checked with openssl, not yet on the lab's broker.
+
 **Trap: msi-acrpull federated credential audience.** The pull identity's federated credential must carry audience `api://AzureCRTokenExchange`, not the usual `api://AzureADTokenExchange`. With the wrong audience the binding never gets a token.
 
 **Trap: Learn contradicts itself on SAT.** *Configure MQTT broker authentication* says in "Authentication flow" that SAT "requires the username `K8S-SAT`". Its SAT section says to use MQTT 5 enhanced authentication (method `K8S-SAT`, data = the token). The lab's client sends **enhanced authentication and no username**, and the broker accepts it.
