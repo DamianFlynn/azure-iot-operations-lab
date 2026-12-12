@@ -61,6 +61,8 @@ The lab is a single node and the parts built so far use no OPC UA connector and 
 | `k8s/node-red/`, `nodered/` | Parts 7 and 8: Node-RED and the SIMULATED Sungrow logger; flows as code (`nodered/gen_flows.py`). See `docs/node-red-sungrow.md` |
 | `legacy/iot-hub-direct-bridge/` | Not deployed: the session 4 IoT Hub evidence, kept for a sidebar |
 | `k8s/`, `containers/` | Kubernetes manifests (registry pull binding, the house broker and the simulated ESP32, the device-metrics exporter) and the images: test image, Node-RED with its Modbus nodes, the Sungrow simulator |
+| `analytics/`, `scripts/analytics-deploy.py` | The solar Delta table in Power BI (model and report as code, published by API), and the prepared Fabric variant. See `docs/enterprise-analytics.md` |
+| `tools/delta_inventory.py`, `tools/delta_expected.py` | What the Delta tables hold, read from their logs; the figures a report should show |
 | `tools/mqtt5_probe.py` | A standard-library MQTT 5 client for the listener tests (no installs on the operator host) |
 | `infra/ci/` | The GitHub Actions identity: a managed identity with federated credentials, least-privilege roles |
 | `scripts/` | Operator scripts (`deploy.sh <layer>` runs what-if, then create); `scripts/vm/` runs on the VM |

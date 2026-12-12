@@ -1,0 +1,13 @@
+/// All 24 hours, so that an hour without data is an empty cell and not a missing column.
+table Hour
+
+	column Hour
+		dataType: int64
+		isKey
+		formatString: 00
+		summarizeBy: none
+		sourceColumn: Hour
+
+	partition Hour = m
+		mode: import
+		source = Table.FromList({0..23}, Splitter.SplitByNothing(), type table [Hour = Int64.Type])
