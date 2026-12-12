@@ -115,6 +115,12 @@ jobs:
           for id in $(az identity list -g "$RESOURCE_GROUP" --query "[].[clientId, principalId]" -o tsv); do echo "::add-mask::$id"; done
           q='{state:properties.provisioningState, duration:properties.duration}'
           az deployment sub create --location "$LOCATION" --name "lz-$RUN" --template-file infra/landing-zone/main.bicep --query "$q" -o json
+          # A started VM stays "Updating" for about 25 minutes here (no guest agent reports in). Until then it shows no disk
+          # type, and ARM refuses the template: "Managed disk storage account type change ... is not allowed". Wait for it.
+          for _ in $(seq 1 90); do
+            vm=$(az vm show -g "$RESOURCE_GROUP" -n vm-iot-lab-ne-edge01 --query provisioningState -o tsv 2>/dev/null || echo Missing)
+            [ "$vm" = "Updating" ] || break; echo "VM is still Updating"; sleep 20
+          done
           az deployment group create -g "$RESOURCE_GROUP" --name "lab-$RUN" --template-file infra/lab/main.bicep \
             --parameters vaultAdminPrincipalId="$OPERATOR" sshPublicKey="$SSH_KEY" sshAllowedSourceIp='' deployArcOnboardingIdentity=false --query "$q" -o json
           # Arc machine extensions (AADSSHLogin, AzureMonitorLinuxAgent) can only be written while the edge

@@ -258,11 +258,35 @@ scripts/rules-cloud-on.sh                                   # Event Hubs, Event 
 HOUSE_SAMPLES=<capture dir> scripts/house-replay.sh setup   # the pod that runs the bench
 scripts/rules-bench.sh --engines nodered,flow,graph,wasm,cloud --rounds 5
 scripts/rules-restart-test.sh wasm
+scripts/rules-room.sh                                       # a light and a valve under control (Node-RED only)
 scripts/rules-outage-test.sh both
 scripts/rules-off.sh                                        # everything off again
 ```
 
-`scripts/rules-day.sh` plays a whole day in 24 minutes for the two panels of `grafana/dashboards/automations.json`. Every
+### A device under control
+
+Reading a sensor is half the job. `scripts/rules-room.sh` closes the loop: a **simulated** room loses heat all day, and only
+its valve can warm it. Node-RED runs the rules; the broker, the bridge and the commands are the real path. Everything in the
+two pictures is synthetic: eight hours, played in 24 minutes.
+
+![A light under control: light level, command, reported state](../grafana/automations-light-control.png)
+
+**1** the light level falls, **2** Node-RED sends `{"state":"ON"}` to `zigbee2mqtt/light-01/set`, **3** the light reports that
+it is on. The dark hour at noon sends nothing: it isn't dusk.
+
+![A valve under control: room temperature, commands, valve position](../grafana/automations-valve-control.png)
+
+**1** the room falls below 17.0 °C, **2** Node-RED sends a set point of 20 °C, **3** the valve reports that it has opened, and
+the room warms up. Above 17.8 °C the command is 16 °C, the valve closes, and it starts again. Between the two lines nothing is
+sent.
+
+The orange and violet dots are counted commands, not states: `house_commands_sent` in `k8s/device-metrics/telegraf.yaml`. A
+command takes milliseconds and the metrics are read every 30 seconds, so here the dot and the report land in the same half
+minute. The real distance was 3 ms to the command and 203 ms to the report.
+
+### A whole day, every engine
+
+`scripts/rules-day.sh` plays a whole day in 24 minutes for panels 1 and 2 of `grafana/dashboards/automations.json`. Every
 engine moved its valve at the same three moments and switched its light on once, at about half past four. At noon a
 (synthetic) thunderstorm made it as dark as dusk, and nothing happened.
 
