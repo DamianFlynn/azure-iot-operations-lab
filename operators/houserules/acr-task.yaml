@@ -1,0 +1,14 @@
+# Run by scripts/rules-wasm-build.sh with `az acr run`: build and test, then push the module and the graph definition as
+# OCI artifacts. The media types are the ones Learn asks for (Deploy WebAssembly modules, 2026-11-11).
+version: v1.1.0
+steps:
+  - build: -t $Registry/lab/houserules-build:{{.Run.ID}} .
+    timeout: 1800
+  - cmd: >-
+      $Registry/lab/houserules-build:{{.Run.ID}} push $Registry/lab/houserules:{{.Values.tag}}
+      --artifact-type application/vnd.module.wasm.content.layer.v1+wasm houserules.wasm:application/wasm
+    workingDirectory: /out
+  - cmd: >-
+      $Registry/lab/houserules-build:{{.Run.ID}} push $Registry/lab/graph-houserules:{{.Values.tag}}
+      --config /dev/null:application/vnd.microsoft.aio.graph.v1+yaml graph-houserules.yaml:application/yaml --disable-path-validation
+    workingDirectory: /out

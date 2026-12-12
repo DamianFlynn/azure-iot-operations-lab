@@ -33,9 +33,8 @@ jobs:
       - name: Bicep build and lint
         run: |
           az bicep install
-          for f in infra/landing-zone/main.bicep infra/lab/main.bicep infra/lab/arc-ssh.bicep \
-                   infra/monitoring/main.bicep infra/aio/main.bicep infra/aio/broker-external.bicep \
-                   infra/registry/main.bicep infra/cloud-sinks/main.bicep infra/aio/dataflows.bicep infra/aio/cameras.bicep infra/ci/main.bicep; do
+          for f in $(git ls-files 'infra/*.bicep')   # every layer, also the ones CI doesn't deploy (rules, cloud-rules)
+          do
             echo "::group::$f"; az bicep build --file "$f" --stdout > /dev/null; echo "::endgroup::"
           done
 

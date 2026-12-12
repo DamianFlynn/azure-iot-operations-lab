@@ -56,6 +56,17 @@ case "$layer" in
     # and the claim in k8s/camera-sim/media-pvc.yaml applied.
     args=(deployment group --resource-group "$LAB_RG" --name "cameras-$stamp"
           --template-file "$root/infra/aio/cameras.bicep") ;;
+  rules)
+    # The house rules as data flow graphs (docs/automations.md). Edge online. Off again: scripts/rules-off.sh.
+    args=(deployment group --resource-group "$LAB_RG" --name "rules-$stamp"
+          --template-file "$root/infra/aio/rules.bicep"
+          --parameters enableGraph="${RULES_GRAPH:-true}" enableWasm="${RULES_WASM:-false}"
+                       enableCloudUp="${RULES_CLOUD:-false}" wasmTag="${RULES_WASM_TAG:-0.1.1}") ;;
+  cloud-rules)
+    # The house rules in an Azure Function. Event Hubs and Event Grid on first; the code goes up with scripts/rules-cloud-on.sh.
+    args=(deployment group --resource-group "$LAB_RG" --name "cloud-rules-$stamp"
+          --template-file "$root/infra/cloud-rules/main.bicep" --parameters logAnalyticsName="${LAB_LAW:-law-iot-lab-ne}"
+                       maxAgeSeconds="${MAX_AGE:-30}") ;;
   registry)
     issuer=$("$AZ" connectedk8s show -g "$LAB_RG" -n "$LAB_CLUSTER" --query oidcIssuerProfile.issuerUrl -o tsv)
     args=(deployment group --resource-group "$LAB_RG" --name "reg-$stamp"
@@ -66,7 +77,7 @@ case "$layer" in
           --template-file "$root/infra/ci/main.bicep"
           --parameters githubRepository="${GITHUB_REPOSITORY:?set GITHUB_REPOSITORY=owner/repo}"
                        githubOwnerId="${GITHUB_OWNER_ID:-}" githubRepositoryId="${GITHUB_REPOSITORY_ID:-}") ;;
-  *) echo "usage: $0 landing-zone|lab|arc-ssh|monitoring|aio-deps|broker-external|dataflows|cameras|cloud-sinks|registry|ci [--what-if-only]" >&2; exit 2 ;;
+  *) echo "usage: $0 landing-zone|lab|arc-ssh|monitoring|aio-deps|broker-external|dataflows|cameras|rules|cloud-rules|cloud-sinks|registry|ci [--what-if-only]" >&2; exit 2 ;;
 esac
 echo "== what-if $layer ($stamp)"
 "$AZ" "${args[0]}" "${args[1]}" what-if "${args[@]:2}" 2>&1 | sed -e "s/\x1b\[[0-9;]*m//g" || true
