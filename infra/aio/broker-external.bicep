@@ -226,7 +226,13 @@ resource authz 'Microsoft.IoTOperations/instances/brokers/authorizations@2026-10
             {
               method: 'Publish'
               // + part 7 (house step 3): the house stream after the change-only filter (nodered/, "House: change-only")
-              topics: ['lab/{principal.attributes.site}/solar/#', 'lab/{principal.attributes.site}/house-edge/#']
+              // + automations (docs/automations.md): commands to the two devices its rules drive, by name, no wildcard
+              topics: [
+                'lab/{principal.attributes.site}/solar/#'
+                'lab/{principal.attributes.site}/house-edge/#'
+                'lab/{principal.attributes.site}/house/zigbee2mqtt/light-01/set'
+                'lab/{principal.attributes.site}/house/zigbee2mqtt/thermostat-trv-01/set'
+              ]
             }
             {
               method: 'Subscribe'

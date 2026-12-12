@@ -1,4 +1,4 @@
-import json, sys
+import json, pathlib, sys
 
 SITE, INV = "edge01", "sungrow-sim"
 BASE = f"lab/{SITE}/solar/{INV}"
@@ -195,6 +195,27 @@ flows += [
     {"id": n(0x104), "type": "mqtt out", "z": HT, "name": "house-edge -> AIO broker", "topic": "", "qos": "1", "retain": "false",
      "respTopic": "", "contentType": "", "userProps": "", "correl": "", "expiry": "", "broker": BRK,
      "x": 610, "y": 100, "wires": []},
+]
+# --- Automations: the two house rules at the edge, in Node-RED (docs/automations.md) ---
+# In:  the same lab/<site>/house/# subscription. Out: lab/<site>/house/zigbee2mqtt/<device>/set, for the two devices the
+# broker's authorization allows this gateway to command (infra/aio/broker-external.bicep), and no other.
+here = pathlib.Path(__file__).resolve().parent
+rules = json.load(open(here.parent / "rules" / "house-rules.json"))
+RULES = (here / "rules.js").read_text().replace("__RULES__", json.dumps(rules)).replace("__SITE__", SITE)
+RT = "a1b2c3d4e5f60200"
+flows += [
+    {"id": RT, "type": "tab", "label": "House: rules", "disabled": False,
+     "info": "Dusk: light on once when it is dark after dusk. Cold: valve set point up when the room is cold, down when warm."},
+    {"id": n(0x201), "type": "comment", "z": RT, "name": "Thresholds: rules/house-rules.json. Commands reach the SIMULATED responder only",
+     "info": "", "x": 290, "y": 40, "wires": []},
+    {"id": n(0x202), "type": "mqtt in", "z": RT, "name": "device state", "topic": f"lab/{SITE}/house/zigbee2mqtt/+", "qos": "1",
+     "datatype": "utf8", "broker": BRK, "nl": False, "rap": True, "rh": 0, "inputs": 0, "x": 130, "y": 100,
+     "wires": [[n(0x203)]]},
+    {"id": n(0x203), "type": "function", "z": RT, "name": "dusk and cold", "func": RULES, "outputs": 1,
+     "timeout": 0, "noerr": 0, "initialize": "", "finalize": "", "libs": [], "x": 340, "y": 100, "wires": [[n(0x204)]]},
+    {"id": n(0x204), "type": "mqtt out", "z": RT, "name": "command -> AIO broker", "topic": "", "qos": "1", "retain": "false",
+     "respTopic": "", "contentType": "application/json", "userProps": "", "correl": "", "expiry": "", "broker": BRK,
+     "x": 570, "y": 100, "wires": []},
 ]
 json.dump(flows, open(sys.argv[1], "w"), indent=2)
 print("wrote", len(flows), "nodes")

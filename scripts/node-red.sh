@@ -14,7 +14,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 PKI="${PKI:-$HOME/iot-lab-work/pki}"
 export KUBECONFIG="${KUBECONFIG:-$HOME/iot-lab-work/kube/k3s-edge01.yaml}"
 KUBECTL="${KUBECTL:-$HOME/iot-lab-work/home/.azure/kubectl-client/kubectl}"
-export NODE_RED_TAG="${NODE_RED_TAG:-4.1.18-lab2}" SIM_TAG="${SIM_TAG:-0.1.0}"
+export NODE_RED_TAG="${NODE_RED_TAG:-4.1.18-lab3}" RULE_STORE="${RULE_STORE:-disk}" SIM_TAG="${SIM_TAG:-0.1.0}"
 
 "$root/scripts/broker-pki.sh"
 "$root/scripts/acr-build.sh" "$root/containers/node-red" lab/node-red "$NODE_RED_TAG"
@@ -35,7 +35,7 @@ apply_secret -n lab-home create secret generic telegraf-x509 --from-file=ca.pem=
   --from-file=tls.crt="$PKI/telegraf.pem" --from-file=tls.key="$PKI/telegraf.key"
 apply_secret -n lab-apps create configmap nodered-flows --from-file=flows.json="$root/nodered/flows.json"
 
-envsubst '${ACR_SERVER} ${NODE_RED_TAG} ${SIM_TAG}' < "$root/k8s/node-red/node-red.yaml" | "$KUBECTL" apply -f -
+envsubst '${ACR_SERVER} ${NODE_RED_TAG} ${SIM_TAG} ${RULE_STORE}' < "$root/k8s/node-red/node-red.yaml" | "$KUBECTL" apply -f -
 # The pods must start after both bindings have put their pull secrets on the service account.
 for _ in $(seq 1 30); do
   s=$("$KUBECTL" -n lab-apps get sa acr-pull -o jsonpath='{.imagePullSecrets[*].name}')
