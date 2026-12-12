@@ -220,6 +220,14 @@ module eh 'br/public:avm/res/event-hub/namespace:0.15.3' = if (deployEventHubs) 
         messageRetentionInDays: 1
         authorizationRules: [] // the module otherwise adds a SAS rule; local auth is off anyway
       }
+      {
+        // Automations (docs/automations.md): sensor readings and device state for the rules evaluated in an Azure Function
+        name: 'rules'
+        partitionCount: 1 // one partition = the readings stay in order
+        messageRetentionInDays: 1
+        authorizationRules: []
+        consumergroups: [{ name: 'rules' }]
+      }
     ]
     roleAssignments: [
       { principalId: aioCloud.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionIdOrName: roles.ehDataSender }
