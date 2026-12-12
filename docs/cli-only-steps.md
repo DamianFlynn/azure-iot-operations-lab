@@ -49,6 +49,26 @@ because Bicep can't do them today, or can't do them usefully. Learn pages were r
 | 19 | `az iot ops identity assign` | Federated credential on the cluster OIDC issuer + instance update | same page | `az iot ops identity assign --name aio-iot-lab-ne -g rg-iot-lab-ne --mi-user-assigned <id-cloud>` |
 | 20 | Restart the schema registry | Kubernetes action | same page | `kubectl rollout restart statefulset adr-schema-registry -n azure-iot-operations` |
 
+**Trap: the namespace filter in row 15 doesn't filter the container logs.** Learn, [*Configure container log collection with
+ConfigMap*](https://learn.microsoft.com/azure/azure-monitor/containers/kubernetes-data-collection-configmap#filter-container-logs)
+(2026-06-06), on namespace filtering in the log profile: "this doesn't apply to data sent to ContainerLogV2. This data can
+only be filtered using the ConfigMap." So `namespaceFilteringMode` and `namespaces` above leave `ContainerLogV2` alone.
+To filter it, apply the ConfigMap `container-azm-ms-agentconfig` (namespace `kube-system`;
+template: <https://aka.ms/container-azm-ms-agentconfig>) with:
+
+```toml
+[log_collection_settings]
+    [log_collection_settings.stdout]
+        enabled = true
+        exclude_namespaces = ["kube-system","gatekeeper-system","azure-arc"]
+    [log_collection_settings.stderr]
+        enabled = true
+        exclude_namespaces = ["kube-system","gatekeeper-system","azure-arc"]
+```
+
+The first two are the defaults when there is no ConfigMap. The agent pods restart by themselves to pick it up. The lab has not
+applied this: from Learn, not tested.
+
 **Done in Bicep in session 2, although Learn shows CLI:**
 
 - `infra/monitoring`: the Azure Monitor agent on the Arc server (an Arc extension, not a VM extension), its DCR and DCR association, the Azure Monitor workspace, and Managed Grafana with its role assignments.
