@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Part 7/8: Node-RED + the SIMULATED Sungrow logger on the cluster, from the operator host.
-#  1. client certificates CN=nodered and CN=telegraf from the lab device CA (scripts/broker-pki.sh);
+#  1. the client certificate CN=nodered from the lab device CA (scripts/broker-pki.sh);
 #  2. both images built in the lab registry with ACR Tasks (no local Docker);
 #  3. secrets: Node-RED admin login (random, kept in $PKI/nodered-admin.txt on the operator host only), the X.509
-#     client certificates for Node-RED (lab-apps) and Telegraf (lab-home);
-#  4. the flows (nodered/flows.json) as ConfigMap nodered-flows, then k8s/node-red and k8s/device-metrics.
+#     client certificate for Node-RED (lab-apps);
+#  4. the flows (nodered/flows.json) as ConfigMap nodered-flows, then k8s/node-red;
+#  5. Telegraf with its own certificate, which reads Node-RED's solar topics too (scripts/device-metrics.sh).
 # Needs the broker-external layer deployed first (roles gateway and metrics) and kubectl through the Arc tunnel.
 # Editor: kubectl -n lab-apps port-forward svc/node-red 1880:1880, then http://localhost:1880 (user/password above).
 set -euo pipefail
@@ -31,8 +32,6 @@ apply_secret -n lab-apps create secret generic nodered-admin --from-literal=user
 unset pw cs
 apply_secret -n lab-apps create secret generic nodered-x509 --from-file=ca.pem="$PKI/aio-ca.pem" \
   --from-file=tls.crt="$PKI/nodered.pem" --from-file=tls.key="$PKI/nodered.key"
-apply_secret -n lab-home create secret generic telegraf-x509 --from-file=ca.pem="$PKI/aio-ca.pem" \
-  --from-file=tls.crt="$PKI/telegraf.pem" --from-file=tls.key="$PKI/telegraf.key"
 apply_secret -n lab-apps create configmap nodered-flows --from-file=flows.json="$root/nodered/flows.json"
 
 envsubst '${ACR_SERVER} ${NODE_RED_TAG} ${SIM_TAG} ${RULE_STORE}' < "$root/k8s/node-red/node-red.yaml" | "$KUBECTL" apply -f -
@@ -44,7 +43,5 @@ done
 "$KUBECTL" -n lab-apps rollout restart deploy/sungrow-sim deploy/node-red >/dev/null
 "$KUBECTL" -n lab-apps rollout status deploy/sungrow-sim --timeout=180s
 "$KUBECTL" -n lab-apps rollout status deploy/node-red --timeout=300s
-"$KUBECTL" apply -f "$root/k8s/device-metrics/telegraf.yaml"
-"$KUBECTL" -n lab-home rollout restart deploy/telegraf-exporter >/dev/null
-"$KUBECTL" -n lab-home rollout status deploy/telegraf-exporter --timeout=120s
+"$root/scripts/device-metrics.sh"
 echo "Node-RED editor: kubectl -n lab-apps port-forward svc/node-red 1880:1880 (login in $PKI/nodered-admin.txt)"

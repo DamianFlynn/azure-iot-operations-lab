@@ -139,7 +139,7 @@ The data flow endpoint has no username field and generates its own client id. Le
 | 42 | Data flow profile, endpoints, flows | **Bicep** (`infra/aio/dataflows.bicep`) | | `LAB_EVENTHUBS=true LAB_EVENTGRID=true scripts/deploy.sh dataflows` |
 | 43 | Event Grid test client certificate | openssl | Key material stays off the repo | in the session journal; thumbprint into `LAB_EG_PROBE_THUMB` |
 | 44 | End-to-end test | probe through the Arc tunnel and on Event Grid | | `scripts/dataflow-test.sh`; Delta via `az storage fs file list … --auth-mode login` |
-| 45 | Telegraf exporter + managed Prometheus scrape job | kubectl (`k8s/device-metrics/`) | Kubernetes objects; ama-metrics reads the ConfigMap by name | `kubectl apply -f k8s/device-metrics/` |
+| 45 | Telegraf exporter, its client certificate, and the managed Prometheus scrape job | openssl + kubectl (`k8s/device-metrics/`) | Key material and Kubernetes objects; ama-metrics reads the ConfigMap by name | `scripts/device-metrics.sh` |
 | 46 | Grafana dashboard import and panel render | Grafana HTTP API with an Entra token | Grafana content isn't ARM | `scripts/grafana-dashboard.sh` (Grafana on) |
 | 47 | Paid sinks off | CLI | Incremental Bicep never deletes | `scripts/sinks-off.sh` |
 
@@ -159,7 +159,7 @@ The data flow endpoint has no username field and generates its own client id. Le
 | 49 | Solar container, schema v1 + v2 | **Bicep** (`infra/cloud-sinks`) | | `scripts/deploy.sh cloud-sinks` |
 | 50 | Flow `solar-to-delta` | **Bicep** (`infra/aio/dataflows.bicep`) | | `scripts/deploy.sh dataflows` |
 | 51 | Node-RED + simulator images | ACR Tasks (`az acr build`) | Builds in Azure; no Docker on the operator host | `scripts/acr-build.sh` (called by `scripts/node-red.sh`) |
-| 52 | Client certs `nodered`, `telegraf`; secrets, flows ConfigMap, Node-RED + simulator, Telegraf | openssl + kubectl | Key material and Kubernetes objects stay off ARM | `scripts/node-red.sh` |
+| 52 | Client cert `nodered`; secrets, flows ConfigMap, Node-RED + simulator, Telegraf | openssl + kubectl | Key material and Kubernetes objects stay off ARM | `scripts/node-red.sh` |
 | 53 | OpenTelemetry Collector | Helm | A Kubernetes workload; Learn's manual path | `scripts/aio-observability.sh` |
 | 54 | Scrape jobs `otel` + `aio-annotated-pod-metrics` | kubectl | ama-metrics reads the ConfigMap by name | `scripts/aio-observability.sh` |
 | 55 | Point AIO at the collector | `az iot ops upgrade --ops-config …` | The instance's extension settings, not exposed as an ARM property | `scripts/aio-observability.sh` |

@@ -112,7 +112,7 @@ LAB_EVENTHUBS=true LAB_EVENTGRID=true scripts/deploy.sh dataflows
 scripts/dataflow-test.sh
 scripts/dataflow-enrich.sh                             # enrichment from a state store dataset (datasets/sites.jsonl)
 scripts/dataflow-buffer-test.sh                        # data flow pod deleted mid-stream: nothing lost
-kubectl apply -f k8s/device-metrics/                   # device metrics -> managed Prometheus -> Grafana
+scripts/device-metrics.sh                              # device metrics -> managed Prometheus -> Grafana
 # container registry (addendum)
 scripts/deploy.sh registry
 scripts/acr-build.sh containers/hello-edge lab/hello-edge 0.1.0

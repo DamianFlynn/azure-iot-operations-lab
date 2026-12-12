@@ -73,7 +73,7 @@ table and flow (empty for now).
 
 ```bash
 scripts/deploy.sh cloud-sinks && scripts/deploy.sh dataflows
-kubectl apply -f k8s/device-metrics/telegraf.yaml
+scripts/device-metrics.sh
 scripts/house-replay.sh run --only zigbee2mqtt/temperature-humidity- --start 0 --end 21600 --speed 120   # 6 h in 3 min
 scripts/house-delta-count.sh house-zigbee-climate house-zigbee-unhandled
 ```
@@ -114,7 +114,7 @@ flow's filter is generated from `zigbeeFlows`, so it now also skips lights witho
 for the light schema, table and flow only; the `~` lines on existing resources are read-only status noise.
 
 ```bash
-scripts/deploy.sh cloud-sinks && scripts/deploy.sh dataflows && kubectl apply -f k8s/device-metrics/telegraf.yaml
+scripts/deploy.sh cloud-sinks && scripts/deploy.sh dataflows && scripts/device-metrics.sh
 scripts/house-replay.sh run --only zigbee2mqtt/temperature-humidity-,zigbee2mqtt/light- --start 43200 --end 64800 --speed 120
 scripts/house-delta-count.sh house-zigbee-climate house-zigbee-light house-zigbee-unhandled
 ```
