@@ -119,7 +119,10 @@ Pictures:
 - On disk, 1.5.1 writes `<root>/<path>/clip_<UTC time>_30s.mkv`. Learn describes device, endpoint, asset and stream
   folders below the path; they weren't there. Give every stream its own path, or two cameras share a folder.
 - Local files are deleted after 10 minutes by default, local shared files after 30 days. The template here says 1 hour.
-- **Clips include sound** if the camera has a microphone. Nothing in the asset asks for it.
+- **Clips include sound** if the camera has a microphone. Nothing in the asset asks for it, and Learn lists no audio
+  setting. The connector's log shows an `audio_disable` option; `"audioDisable": true` in the stream configuration was
+  accepted and logged as true, and the clip still had an AAC track with sound packets in it (1.5.1, checked with ffprobe
+  on a real camera; the simulator has no sound). Turn the microphone off in the camera if you don't want it recorded.
 
 ## Step 3: one table, one counter
 
@@ -206,7 +209,12 @@ The `dataSource` is the ONVIF topic without its first part (`tns1:RuleEngine/`).
 reports Available and the event just never comes. To see what your own camera sends, subscribe to it once without a
 filter before you write the asset.
 
-The table, the flow and the counter needed no change for the second camera.
+Proven end to end: all three arrived with their current state within seconds of subscribing, and an animal detection
+turned `true` on the broker, in the table and in the counter. The table, the flow and the counter needed no change for
+the second camera.
+
+Outdoors, plain motion is close to noise: 81 motion starts in the first 70 minutes of one night, against that one
+animal. The topics nobody advertises are the ones you want.
 
 ## What leaves the edge
 
