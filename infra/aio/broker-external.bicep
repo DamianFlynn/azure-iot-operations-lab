@@ -235,7 +235,7 @@ resource authz 'Microsoft.IoTOperations/instances/brokers/authorizations@2026-10
           ]
         }
         {
-          // Part 7/8: the metrics exporter (Telegraf) only subscribes to the solar tree; client id = CN.
+          // Part 7/8: the metrics exporter (Telegraf) only subscribes; client id = CN.
           principals: {
             attributes: [
               {
@@ -250,7 +250,8 @@ resource authz 'Microsoft.IoTOperations/instances/brokers/authorizations@2026-10
             }
             {
               method: 'Subscribe'
-              topics: ['lab/{principal.attributes.site}/solar/#']
+              // + camera events, not the snapshots (they are on lab/<site>/cameras/<camera>/snapshot)
+              topics: ['lab/{principal.attributes.site}/solar/#', 'lab/{principal.attributes.site}/cameras/+/events/+']
             }
           ]
         }

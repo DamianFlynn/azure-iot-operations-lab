@@ -49,4 +49,4 @@ data:
         scrape_interval: 1m
       - job_name: esphome-devices
         static_configs:
-          - targets: ['telegraf-exporter.lab-home.svc.cluster.local:9273']
+          - targets: ['telegraf-exporter.lab-home.svc.cluster.local:9273', 'telegraf-exporter.lab-home.svc.cluster.local:9274'] # 9274: camera event counters

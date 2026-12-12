@@ -497,3 +497,66 @@ resource houseSchemaV1 'Microsoft.DeviceRegistry/schemaRegistries/schemas/schema
     })
   }
 }]
+
+// --- Akri cameras (docs/akri-cameras.md): one Delta table for the events of every ONVIF camera (always on: pennies) ---
+// The schema the ONVIF connector registers is an envelope (source and data are bare objects), so the columns are ours.
+// Each detector names its value differently: IsMotion, IsTamper, State. One nullable column each, the first that is set
+// is the answer. Values arrive as strings ("true"), so they are strings here.
+resource cameraEvents 'Microsoft.Storage/storageAccounts/blobServices/containers@2025-01-01' = {
+  parent: blobSvc
+  name: 'camera-events'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+module aioWritesCameraEvents 'br/public:avm/ptn/authorization/resource-role-assignment:0.1.2' = {
+  name: 'sinks-aio-blob-camera-events'
+  params: {
+    name: guid(cameraEvents.id, 'aio-cloud', roles.blobDataContributor)
+    resourceId: cameraEvents.id
+    principalId: aioCloud.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: roles.blobDataContributor
+    enableTelemetry: false
+  }
+}
+module operatorReadsCameraEvents 'br/public:avm/ptn/authorization/resource-role-assignment:0.1.2' = {
+  name: 'sinks-operator-blob-camera-events'
+  params: {
+    name: guid(cameraEvents.id, operatorPrincipalId, roles.blobDataReader)
+    resourceId: cameraEvents.id
+    principalId: operatorPrincipalId
+    principalType: 'User'
+    roleDefinitionId: roles.blobDataReader
+    enableTelemetry: false
+  }
+}
+resource cameraEventsSchema 'Microsoft.DeviceRegistry/schemaRegistries/schemas@2025-10-01' = {
+  parent: sr
+  name: 'lab-camera-events-delta'
+  properties: {
+    displayName: 'Lab camera events (Delta)'
+    description: 'ONVIF events published by the Akri connector for ONVIF.'
+    format: 'Delta/1.0'
+    schemaType: 'MessageSchema'
+  }
+}
+resource cameraEventsSchemaV1 'Microsoft.DeviceRegistry/schemaRegistries/schemas/schemaVersions@2025-10-01' = {
+  parent: cameraEventsSchema
+  name: '1'
+  properties: {
+    description: 'v1'
+    schemaContent: string({
+      '$schema': 'Delta/1.0'
+      type: 'object'
+      properties: {
+        type: 'struct'
+        fields: [
+          f('ts', 'string'), f('site', 'string'), f('asset', 'string'), f('event', 'string'), f('onvifTopic', 'string')
+          f('isMotion', 'string'), f('isTamper', 'string'), f('state', 'string'), f('rule', 'string')
+          f('sourceTopic', 'string')
+        ]
+      }
+    })
+  }
+}

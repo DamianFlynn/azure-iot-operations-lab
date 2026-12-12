@@ -31,7 +31,9 @@ data:
     #   sungrow_current_power_w{site="edge01", inverter="sungrow-sim"} 138973
     [[inputs.mqtt_consumer]]
       servers = ["ssl://lab-external.azure-iot-operations.svc.cluster.local:8883"]
-      topics = ["lab/edge01/solar/+/telemetry"]  # the metrics role grants lab/<site>/solar/#: a + in the site level is refused
+      # Cameras share this connection: the client id must equal the certificate CN, so a second input would be a
+      # session takeover. The starlark processor below turns them into camera_events.
+      topics = ["lab/edge01/solar/+/telemetry", "lab/edge01/cameras/+/events/+"]  # the metrics role grants lab/<site>/solar/#: a + in the site level is refused
       client_id = "telegraf"
       qos = 1
       persistent_session = false
@@ -41,10 +43,39 @@ data:
       tls_server_name = "lab-external.azure-iot-operations.svc.cluster.local"
       data_format = "json"
       name_override = "sungrow"
+      json_string_fields = ["data_IsMotion", "data_IsTamper", "data_State"]
       tagexclude = ["topic"]
       [[inputs.mqtt_consumer.topic_parsing]]
         topic = "lab/edge01/solar/+/telemetry"
         tags = "_/site/_/inverter/_"
+      [[inputs.mqtt_consumer.topic_parsing]]
+        topic = "lab/edge01/cameras/+/events/+"
+        tags = "_/site/_/camera/_/event"
+    # Akri cameras: ONVIF events, counted. An event lasts seconds and a scrape comes every 30 s, so a gauge would miss
+    # most of them: keep a counter of starts (the value turning "true"). It restarts at 0 with the pod.
+    #   camera_events_detections{camera="camera-sim", event="motion", site="edge01"} 42
+    [[processors.starlark]]
+      source = '''
+    state = {}
+    def apply(metric):
+        if "event" not in metric.tags:
+            return metric
+        key = metric.tags["camera"] + "/" + metric.tags["event"]
+        last, count = state.get(key, (None, 0))
+        value = None
+        for field in ["data_IsMotion", "data_IsTamper", "data_State"]:
+            if field in metric.fields:
+                value = str(metric.fields[field]).lower()
+        if value == "true" and last != "true":
+            count += 1
+        state[key] = (value, count)
+        out = Metric("camera_events")
+        for tag in ["site", "camera", "event"]:
+            out.tags[tag] = metric.tags[tag]
+        out.fields["detections"] = count
+        out.time = metric.time
+        return out
+    '''
     # Part 6: the REPLAYED house on the house-broker stand-in, Zigbee2MQTT JSON as it is. Each device type adds its
     # fields to fieldinclude (step 1: climate sensors).
     #   house_zigbee_temperature{device="temperature-humidity-05"} 18.9
@@ -122,7 +153,13 @@ data:
         [processors.enum.mapping.value_mappings]
           heat = 1
           idle = 0
+    [[outputs.prometheus_client]] # counters of rare events must not expire between events
+      namepass = ["camera_events"]
+      listen = ":9274"
+      metric_version = 2
+      expiration_interval = "0s"
     [[outputs.prometheus_client]]
+      namedrop = ["camera_events"]
       listen = ":9273"
       metric_version = 2
       expiration_interval = "180s"
@@ -147,6 +184,7 @@ spec:
           image: docker.io/library/telegraf@sha256:cf86d98a43dc341ef551f0ed9e7d0e77363ef8be1de2fb6de4fb4103fb415da1 # 1.40.4-alpine
           ports:
             - {name: metrics, containerPort: 9273}
+            - {name: cameras, containerPort: 9274}
           resources:
             requests: {cpu: 10m, memory: 32Mi}
             limits: {memory: 128Mi}
@@ -168,3 +206,4 @@ spec:
   selector: {app: telegraf-exporter}
   ports:
     - {name: metrics, port: 9273, targetPort: 9273}
+    - {name: cameras, port: 9274, targetPort: 9274}

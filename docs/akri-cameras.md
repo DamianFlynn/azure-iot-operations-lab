@@ -121,3 +121,19 @@ Pictures:
 - Local files are deleted after 10 minutes by default, local shared files after 30 days. The template here says 1 hour.
 - **Clips include sound** if the camera has a microphone. Nothing in the asset asks for it.
 
+## Step 3: one table, one counter
+
+| Added | Why |
+|---|---|
+| Container and schema `camera-events` (`infra/cloud-sinks`) | One Delta table for the events of every ONVIF camera |
+| Flow `camera-events-to-delta` (`infra/aio/dataflows.bicep`) | `lab/+/cameras/+/events/+`, so a new camera needs no change here. Snapshots are on another topic and can't match |
+| Telegraf: the same topics, counted (`k8s/device-metrics/telegraf.yaml`) | An event lasts seconds and Prometheus looks every 30; a counter of starts misses nothing |
+| Broker authorization, role `metrics` | May read `lab/<site>/cameras/+/events/+`, not the snapshots |
+
+The flow takes the time, the asset and the ONVIF topic from the message properties
+(`$metadata.user_property.time` and so on). Each detector names its value differently (`IsMotion`, `IsTamper`,
+`State`), so each has its own nullable column.
+
+**Check**: the simulator raised 18 events in four minutes (16 motion, 2 tamper); the table had 18 rows over the same
+window, and the last commit's statistics show the right columns filled.
+

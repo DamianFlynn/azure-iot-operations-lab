@@ -559,3 +559,38 @@ resource eventGridToCbusLevel 'Microsoft.IoTOperations/instances/dataflowProfile
     ]
   }
 }
+
+// --- Akri cameras: the events of every ONVIF camera -> one Delta table ---
+// The time, the asset and the ONVIF topic are not in the payload: the connector puts them in the message's user
+// properties (CloudEvents names). Snapshots are on another topic (.../snapshot) and never match this flow.
+resource cameraEventsToDelta 'Microsoft.IoTOperations/instances/dataflowProfiles/dataflows@2026-10-01' = {
+  parent: profile
+  name: 'camera-events-to-delta'
+  extendedLocation: extendedLocation
+  properties: {
+    mode: 'Enabled'
+    operations: [
+      { operationType: 'Source', sourceSettings: { endpointRef: 'default', dataSources: ['lab/+/cameras/+/events/+'] } }
+      {
+        operationType: 'BuiltInTransformation'
+        builtInTransformationSettings: {
+          map: [
+            { inputs: ['$metadata.user_property.time'], output: 'ts' }
+            { inputs: ['$metadata.topic'], output: 'site', expression: 'str::substring($1, 4, 10)' }
+            { inputs: ['$metadata.user_property.asset_name'], output: 'asset' }
+            { inputs: ['name'], output: 'event' }
+            { inputs: ['$metadata.user_property.topic'], output: 'onvifTopic' }
+            { inputs: ['data.IsMotion'], output: 'isMotion' }
+            { inputs: ['data.IsTamper'], output: 'isTamper' }
+            { inputs: ['data.State'], output: 'state' }
+            { inputs: ['source.Rule'], output: 'rule' }
+            { inputs: ['$metadata.topic'], output: 'sourceTopic' }
+          ]
+          serializationFormat: 'Delta'
+          schemaRef: 'aio-sr://${schemaNamespace}/lab-camera-events-delta:1'
+        }
+      }
+      { operationType: 'Destination', destinationSettings: { endpointRef: adls.name, dataDestination: 'camera-events' } }
+    ]
+  }
+}
