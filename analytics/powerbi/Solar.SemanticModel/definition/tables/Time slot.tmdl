@@ -1,0 +1,42 @@
+/// Every quarter of an hour from the first day to the last reading, with or without data. A line chart joins its
+/// points across a period with no data, even when the empty quarters are on the axis. So every unbroken stretch of data has a number, and
+/// the chart uses it as the series: a line can't run from one series to the next.
+table 'Time slot'
+
+	column 'Slot UTC'
+		dataType: dateTime
+		isKey
+		formatString: yyyy-MM-dd HH:mm
+		summarizeBy: none
+		sourceColumn: Slot UTC
+
+	/// True for the 24 hours up to the newest reading. Set at refresh, so every chart has the same end point.
+	column 'Last 24 h'
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: Last 24 h
+
+	/// Number of the unbroken stretch this quarter belongs to.
+	column Stretch
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Stretch
+
+	partition 'Time slot' = m
+		mode: import
+		source =
+				let
+				    Used = List.Buffer(List.Distinct(Solar[Slot UTC])),
+				    Newest = List.Max(Used),
+				    First = DateTime.From(DateTime.Date(List.Min(Used))),
+				    Count = Number.Round(Duration.TotalMinutes(Newest - First) / 15) + 1,
+				    AsTable = Table.FromList(List.DateTimes(First, Count, #duration(0, 0, 15, 0)), Splitter.SplitByNothing(), type table [#"Slot UTC" = datetime]),
+				    Marked = Table.AddColumn(AsTable, "Last 24 h", each [Slot UTC] > Newest - #duration(1, 0, 0, 0), type logical),
+				    HasData = Table.AddColumn(Marked, "Has data", each List.Contains(Used, [Slot UTC]), type logical),
+				    Stretches = Table.Group(HasData, {"Has data"}, {{"Slots", each Table.SelectColumns(_, {"Slot UTC", "Last 24 h"}), type table [#"Slot UTC" = datetime, #"Last 24 h" = logical]}}, GroupKind.Local),
+				    Numbered = Table.AddIndexColumn(Stretches, "Stretch", 1, 1, Int64.Type),
+				    Back = Table.ExpandTableColumn(Numbered, "Slots", {"Slot UTC", "Last 24 h"}),
+				    Kept = Table.SelectColumns(Back, {"Slot UTC", "Last 24 h", "Stretch"})
+				in
+				    Kept
