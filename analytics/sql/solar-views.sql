@@ -2,8 +2,7 @@
 -- The same three views as the older delivery's Azure SQL database, rewritten: that script created a table and a SQL login
 -- for the edge to write to. Here the edge writes Delta, the lakehouse shortcut exposes it, and these views only read.
 --
--- NOT YET RUN ON FABRIC (no capacity in the lab when this was written). Checked so far: parsed with Microsoft's
--- T-SQL parser for Fabric, and the same logic run on the lab's table (see docs/enterprise-analytics.md).
+-- Run on a Fabric trial (F4) on 2026-12-12 with tools/fabric_sql.py; figures in docs/enterprise-analytics.md.
 --
 -- The timestamp is text in Delta (ISO 8601, UTC); style 127 reads it.
 

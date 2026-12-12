@@ -5,14 +5,16 @@ edge broker ── data flow ──► ADLS Gen2, one Delta table per device typ
                                  │
                                  ├─► Power BI import model + report          works today, Power BI Pro, no Fabric
                                  └─► OneLake shortcut ─► lakehouse ─┬─► SQL analytics endpoint ─► views
-                                                                    └─► Direct Lake model        prepared, not tested
+                                                                    └─► Direct Lake model        works on the free trial (F4)
 ```
 
 | | State |
 |---|---|
 | Power BI import model over the `solar` table, refreshed in the service | **Built and queried** |
-| Power BI report (PBIP project, one page) | **Published. Nobody has seen it rendered yet**: export by API needs a dedicated capacity |
-| Fabric lakehouse, shortcuts, SQL views, Direct Lake model | **Prepared, not tested**: needs a trial or paid capacity |
+| Power BI report (PBIP project, one page) | **Built and seen** in the browser and as a PDF |
+| Fabric lakehouse, shortcuts, SQL views, Direct Lake model | **Built and queried** on the free trial. Direct Lake stops at 1,000 files per table: see below |
+
+![The report: four cards, power over the last 24 hours with gaps where the edge was off, a heatmap by hour, device health](../analytics/solar-report.png)
 
 All solar readings here are from the SIMULATED inverter (`docs/node-red-sungrow.md`).
 
@@ -25,7 +27,7 @@ scripts/analytics-deploy.py powerbi --account <storage account> --yes
 scripts/analytics-deploy.py query
 ```
 
-It creates, through the Fabric and Power BI REST APIs:
+`powerbi` creates, through the Fabric and Power BI REST APIs:
 
 1. A workspace, `iot-lab-analytics`. A Power BI Pro licence is enough (many Microsoft 365 plans, Office 365 E5 among them, include it).
 2. The **workspace identity**: an Entra service principal that Fabric manages. Learn: "You can create and use a workspace
@@ -54,6 +56,7 @@ figures computed straight from the Delta table with another tool (`tools/delta_e
 |---|---|
 | Publish, refresh, query | Any machine with the Azure CLI (done from a Mac) |
 | Look at the report, edit it, set a refresh schedule | A browser |
+| Export the page as a PDF (`analytics-deploy.py export`) | Any machine, but the workspace must be on a capacity. On Pro: HTTP 403, "not on dedicated capacity" |
 | Open `analytics/powerbi/Solar.pbip` | Power BI Desktop, so Windows. Set the `StorageAccount` parameter first, then sign in with an organizational account that has Storage Blob Data Reader. Not opened in Desktop yet |
 
 Refresh is the limit of this route. "Power BI limits semantic models on shared capacity to eight scheduled daily semantic
@@ -72,10 +75,21 @@ of its habits are not, and each one was checked on this lab's data:
 | Use the Blob endpoint because the Data Lake one fails | It was "access forbidden" on one account. Here both endpoints answer the same identity with the same role, and the whole model runs on `dfs`. Learn's connector page and OneLake shortcuts both ask for `dfs` | `AzureStorage.DataLake("https://<account>.dfs.core.windows.net/<container>")` |
 | Give the reader *Storage Blob Data Contributor* as well | Not needed: the refresh works with *Reader* alone | Reader |
 | `SUM` the daily energy (in SQL) | The inverter's daily figure is a running counter. Summed: **68,247 kWh for a day that made 171.8** | `MAX` per inverter and day |
-| "Last 24 hours" measure that takes `MAX(timestamp)` inside the chart | Each point becomes its own "latest", so the chart draws a trailing 24-hour **average**: 1,543 of 1,550 points differ from the reading | Anchor with `ALLSELECTED`, keep the axis with `KEEPFILTERS` |
+| "Last 24 hours" measure that takes `MAX(timestamp)` inside the chart | Each point becomes its own "latest", so the chart draws a trailing 24-hour **average**: 1,543 of 1,550 points differ from the reading | Mark the last 24 hours once, on a time table, and filter the chart on it |
 
 `MAX` per day has its own limit: if the counter restarts during the day, as the simulator does with its pod, the day
 shows the best run and not the total. On 12 December the model says 23.1 kWh while a new run had begun from zero.
+
+## Showing that there is no data
+
+The edge server is off part of the day. Three things in the first version of the report hid that:
+
+- **A line chart joins its points across a gap**, even with every empty quarter of an hour on the time axis and *Show items with no data* on.
+  A categorical axis shows the gap, but behind a scroll bar with 96 labels. What works: give every unbroken stretch of data a
+  number (`'Time slot'[Stretch]`), use it as the series, and give all series one colour with a theme.
+- **A matrix drops hours without data.** An `Hour` table with 0 to 23 and *Show items with no data* keep all 24 columns. No background colour where
+  there is no data, and a pale one at 0 kW, keep "night" apart from "no data".
+- **The table was cut off.** The last reading now comes second.
 
 ## What the edge schema means for the report builder
 
@@ -95,17 +109,18 @@ What is in the lake (`tools/delta_inventory.py`): twelve tables, flat, text and 
 record. That works in an import model, and `analytics/powerquery/expand-nested-records.pq` does it for any depth in one
 function (tested in the service on a made-up sample). It stops working when the same table goes to Fabric:
 
-- SQL analytics endpoint: the type table has no struct, map or array, and "Types that aren't listed in the table aren't
-  represented as the table columns" ([Data types](https://learn.microsoft.com/fabric/data-warehouse/data-types), 2026-12-01). The column isn't an error. It is absent.
-- Direct Lake: "tables don't support complex Delta table column types"
+- SQL analytics endpoint: tested with a made-up nested table. Four columns went in, two came out: the nested ones are missing, with no
+  error. Learn's type table has no struct, map or array, and "Types that aren't listed in the table aren't
+  represented as the table columns" ([Data types](https://learn.microsoft.com/fabric/data-warehouse/data-types), 2026-12-01).
+- Direct Lake: the refresh fails with "The given type 'struct' of column … is not supported". Learn: "tables don't support complex Delta table column types"
   ([Direct Lake overview](https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview), 2026-11-02).
 
 **Types.**
 
-| In the Delta schema | Power BI import | Fabric SQL endpoint (Learn) | Direct Lake |
+| In the Delta schema | Power BI import | Fabric SQL endpoint (seen) | Direct Lake |
 |---|---|---|---|
 | `double` | decimal number | `float` | decimal number |
-| `string` | text | `varchar(8000)` | text |
+| `string` | text | `varchar(max)` here; Learn says `varchar(8000)` for a lakehouse | text |
 | time written as ISO text | text, converted in Power Query | `varchar`, converted in the view | **stays text**: no Power Query, so no hour or date column unless the edge writes one |
 
 **When the schema changes.** The data flow refuses a record with a field the schema lacks, and it won't add a column to an
@@ -116,11 +131,13 @@ it was saved with, so a new column never breaks a report, and never appears by i
 breaks the refresh, because the query names its columns.
 
 **Small files.** The endpoint here commits every 15 seconds (`latencySeconds: 15`), so `solar` has about two rows per file. Direct Lake
-allows 1,000 Parquet files per table up to F32, and on OneLake "refresh fails and the model cannot be queried until the Delta tables are
-optimized". At one commit every 15 seconds, that limit is a little over four hours away. Before pointing Direct Lake at
-such a table, raise the batching time at the edge or compact the table (which needs write access to it).
+allows 1,000 Parquet files per table up to F32 (Learn). Tested on the F4 trial with two made-up tables: 990 files work; with 1,010 the
+refresh still says *Completed* and every query is refused: "A delta table … has exceeded a guardrail for this capacity size (too many files or
+row groups)". At one commit every 15 seconds that is a little over four hours of data. Before pointing Direct Lake at such a table,
+raise the batching time at the edge or compact the table (which needs write access to it). The import model and the SQL endpoint
+read `solar` with more than 900 files; they have no such limit on this page of Learn, and more wasn't tried.
 
-## Fabric: prepared, not tested
+## Fabric, on the free trial
 
 **Starting the trial needs a person in a browser.** Learn documents no API for it
 ([Fabric trial capacity](https://learn.microsoft.com/fabric/fundamentals/fabric-trial), 2026-12-03):
@@ -129,7 +146,7 @@ such a table, raise the batching time at the edge or compact the table (which ne
 2. Select the account picture, top right, then **Start trial**.
 3. Choose the region of the storage account (here North Europe), accept the terms, **Activate**.
 
-It is free for 60 days, F4 or F64 in size, without Copilot or trusted workspace access. It is not guaranteed: "the availability of Fabric trial
+It is free for 60 days, F4 or F64 in size (the lab got F4), without Copilot or trusted workspace access. It is not guaranteed: "the availability of Fabric trial
 capacities and the size of Fabric trial capacities are not guaranteed". When it ends, Fabric items stop, and the Power BI model and report stay.
 
 Then:
@@ -138,11 +155,30 @@ Then:
 scripts/analytics-deploy.py fabric --account <storage account> --container solar --yes
 ```
 
-It moves the workspace to the trial, creates the lakehouse `lab`, a shortcut `Tables/solar`, and the Direct Lake model
-`SolarDirectLake`. It refuses a paid capacity. Run `analytics/sql/solar-views.sql` on the lakehouse's SQL endpoint for the
-three reporting views: current status, hourly power, daily energy. So far the views have been parsed with Microsoft's
-Fabric T-SQL parser, and their logic, translated to DuckDB, gives the figures above. The Direct Lake model loads in
-Microsoft's TMDL library. Neither has run on Fabric.
+It moves the workspace to the trial, creates the lakehouse `lab`, a shortcut per container (here all twelve) with the same workspace identity,
+and the Direct Lake model `SolarDirectLake`. It refuses a paid capacity. The whole step took 75 seconds. Then the three reporting views, on the
+lakehouse's SQL endpoint:
+
+```bash
+uv run --no-project --with mssql-python python tools/fabric_sql.py --file analytics/sql/solar-views.sql \
+  --query "SELECT * FROM dbo.vw_daily_energy_summary" --query "SELECT * FROM dbo.vw_current_power_status"
+```
+
+(On a Mac the driver needs OpenSSL 3: `export DYLD_LIBRARY_PATH=/opt/homebrew/opt/openssl@3/lib`.)
+
+| What | Result |
+|---|---|
+| Twelve shortcuts, all recognised as tables | 7 to 10 s for a metadata sync, none failed |
+| `vw_daily_energy_summary` | 171.8 kWh and 41.2 kWh export for 11 December, the same as Power BI and the Delta table; 0.2 s once warm |
+| `vw_hourly_power_summary` | Same averages as the table; 0.2 s |
+| `vw_current_power_status` | A reading less than a minute old. The shortcut copies nothing, so there is no refresh to wait for |
+| `SolarDirectLake` | Showed readings newer than its own refresh: it follows the table by itself, until the 1,000-file limit |
+
+What Direct Lake gives up: no Power Query, so no hour column, no date column and no removal of repeated readings. For this table the
+import model, or the views, serve a report better.
+
+**Trap: wait for a new table.** A Direct Lake model published seconds after its table was created fails with "one or multiple source tables either
+do not exist or access was denied". After a metadata sync it works. The access is fine; the table isn't known yet.
 
 Without the trial, the smallest paid capacity is F2: 2 × EUR 0.1732 = **EUR 0.346 per hour** while it runs, about EUR 253
 for a month left on (North Europe, Azure retail prices, 2026-12-12). It can be paused.
@@ -153,7 +189,7 @@ Every Fabric row needs a Fabric capacity (trial or paid).
 
 | Bridge | What it is for | Lab evidence | Unproven | Learn |
 |---|---|---|---|---|
-| **Delta on ADLS Gen2** → Power BI | History, reports, anything that reads Delta | Sessions 5 to 9 | Report seen by a person | [ADLS endpoint](https://learn.microsoft.com/azure/iot-operations/connect-to-cloud/howto-configure-adlsv2-endpoint), 2026-09-17 |
+| **Delta on ADLS Gen2** → Power BI | History, reports, anything that reads Delta | Sessions 5 to 9 | A scheduled refresh | [ADLS endpoint](https://learn.microsoft.com/azure/iot-operations/connect-to-cloud/howto-configure-adlsv2-endpoint), 2026-09-17 |
 | Data flow → **OneLake** (`FabricOneLake`) | The same Delta table written straight into a lakehouse, without your own storage account | None | All of it. The edge identity needs Contributor on the workspace, and the lakehouse must have schemas off | [OneLake endpoint](https://learn.microsoft.com/azure/iot-operations/connect-to-cloud/howto-configure-fabric-endpoint), 2026-09-17 |
 | Data flow → **Fabric Real-Time Intelligence** (eventstream custom endpoint, Kafka) → Eventhouse | Seconds instead of hours; KQL over a stream. Activator, the rule engine on top, belongs to the rules and automation part | None | All of it | [RTI endpoint](https://learn.microsoft.com/azure/iot-operations/connect-to-cloud/howto-configure-fabric-real-time-intelligence), 2026-09-17 |
 | Data flow → **Event Hubs** | One stream, many readers. Also a source for an eventstream | Both directions work (session 5) | Event Hubs → eventstream | [Event Hubs endpoint](https://learn.microsoft.com/azure/iot-operations/connect-to-cloud/howto-configure-kafka-endpoint), 2026-09-17; [eventstream source](https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/add-source-azure-event-hubs), 2026-12-07 |
@@ -169,6 +205,7 @@ Every Fabric row needs a Fabric capacity (trial or paid).
 | `analytics/sql/solar-views.sql` | The three reporting views |
 | `scripts/analytics-deploy.py` | Publish, refresh, query, remove |
 | `tools/gen_solar_report.py` | Writes the report's files from a short layout |
+| `tools/fabric_sql.py` | Runs T-SQL on the lakehouse's SQL endpoint |
 | `tools/delta_inventory.py`, `tools/delta_expected.py` | What is in the Delta tables; the expected figures |
 
 ## Remove it
