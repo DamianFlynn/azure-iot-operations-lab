@@ -133,9 +133,11 @@ breaks the refresh, because the query names its columns.
 **Small files.** The endpoint here commits every 15 seconds (`latencySeconds: 15`), so `solar` has about two rows per file. Direct Lake
 allows 1,000 Parquet files per table up to F32 (Learn). Tested on the F4 trial with two made-up tables: 990 files work; with 1,010 the
 refresh still says *Completed* and every query is refused: "A delta table … has exceeded a guardrail for this capacity size (too many files or
-row groups)". At one commit every 15 seconds that is a little over four hours of data. Before pointing Direct Lake at such a table,
-raise the batching time at the edge or compact the table (which needs write access to it). The import model and the SQL endpoint
-read `solar` with more than 900 files; they have no such limit on this page of Learn, and more wasn't tried.
+row groups)". The live `solar` table crossed the line during the test:
+at 1,006 files its Direct Lake model stopped answering, after about 70 minutes of writing on top of the 809 files it had. The table gains about three files a
+minute, so a new one gets there in five to six hours. Before pointing Direct Lake at such a table,
+raise the batching time at the edge or compact the table (which needs write access to it). The import model and the SQL
+endpoint read the same table with more than 1,000 files.
 
 ## Fabric, on the free trial
 
