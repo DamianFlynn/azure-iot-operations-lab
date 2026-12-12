@@ -11,6 +11,9 @@ cd <this repo> && . scripts/lib.sh && assert_lab_subscription
 #     two subscription-scope assignments outlive the resource group: delete them (az role assignment delete / az role definition delete).
 # 0c. VM must be running for steps 1-2 (az vm start -g rg-iot-lab-ne -n vm-iot-lab-ne-edge01)
 
+# 0d. Power BI / Fabric (outside the resource group; needs the storage account to still exist):
+#     scripts/analytics-deploy.py down --account <storage account> --yes     then cancel a Fabric trial in the browser
+
 # 1. Arc-enabled Kubernetes: removes the agents from the cluster and the connectedClusters resource.
 scripts/arcssh.sh -N -L 16443:127.0.0.1:6443 & T=$!; sleep 15
 HOME=$HOME/iot-lab-work/home $AZ connectedk8s delete -n k3s-iot-lab-edge01 -g rg-iot-lab-ne \
