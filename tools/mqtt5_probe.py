@@ -89,6 +89,35 @@ def read_varint(buf, i):
             return val, i
 
 
+def text_props(buf):
+    """Content type (0x03) and user properties (0x26) of a PUBLISH; stops at a property it does not know."""
+    sizes = {0x01: 1, 0x02: 4, 0x23: 2}
+    out, i = {}, 0
+
+    def text():
+        nonlocal i
+        n = struct.unpack("!H", buf[i:i + 2])[0]
+        value = buf[i + 2:i + 2 + n].decode(errors="replace")
+        i += 2 + n
+        return value
+
+    while i < len(buf):
+        kind = buf[i]
+        i += 1
+        if kind == 0x26:
+            key = text()
+            out[key] = text()
+        elif kind in (0x03, 0x08, 0x09):
+            out[{0x03: "content-type", 0x08: "response-topic", 0x09: "correlation"}[kind]] = text()
+        elif kind == 0x0B:
+            _, i = read_varint(buf, i)
+        elif kind in sizes:
+            i += sizes[kind]
+        else:
+            break
+    return out
+
+
 STATESTORE_TOPIC = "statestore/v1/FA9AE35F-2F64-47CD-9BFF-08E2B32A0FE8/command/invoke"
 
 
@@ -203,6 +232,8 @@ def main():
     sp.add_argument("--wait", type=float, default=15, help="seconds to listen")
     sp.add_argument("--count", type=int, default=0, help="stop after this many messages (0 = wait it out)")
     sp.add_argument("--payload-only", action="store_true", help="print only raw payloads on stdout (status on stderr)")
+    sp.add_argument("--save", help="write the raw bytes of the last payload to this file (a snapshot, for example)")
+    sp.add_argument("--props", action="store_true", help="print content type and MQTT 5 user properties too")
     ss = sub.add_parser("statestore-set")
     ss.add_argument("key")
     ss.add_argument("file", help="value: a file (a data flow dataset is JSON lines)")
@@ -288,7 +319,15 @@ def main():
                         pid = body[i:i + 2]
                         i += 2
                     plen, i = read_varint(body, i)
-                    msg = body[i + plen:].decode(errors="replace")
+                    raw = body[i + plen:]
+                    if args.props:
+                        print(f"PROPS {topic} {json.dumps(text_props(body[i:i + plen]))}")
+                    if args.save:
+                        with open(args.save, "wb") as out:
+                            out.write(raw)
+                        print(f"SAVED {topic} {len(raw)} bytes to {args.save}")
+                        raw = b""
+                    msg = raw.decode(errors="replace")
                     if args.payload_only:  # the raw payload alone on stdout (status lines went to stderr)
                         payload_out.write(msg + "\n")
                         payload_out.flush()

@@ -76,3 +76,48 @@ Two traps:
   one Learn gives for a different discovery problem (more than 10 endpoints, issue 5382): write the media device by hand.
 - **Discovery isn't repeated after it fails.** It runs when the pod starts or the device changes.
 
+## Step 2: events and pictures
+
+| Added | Why |
+|---|---|
+| Asset `camera-sim-events` | Motion and tamper, each to its own topic `lab/<site>/cameras/<camera>/events/<event>` |
+| Device `camera-sim-media`, asset `camera-sim-video` | The RTSP address, and three streams: a snapshot to MQTT every 10 s, a snapshot to disk every minute, 30-second clips to disk |
+| `k8s/camera-sim/media-pvc.yaml` | A local volume. Mounting it isn't enough: `localSharedPath` in the template turns it on |
+| `scripts/camera-watch.sh` | Shows events with their properties, or saves a snapshot |
+
+```bash
+scripts/camera-watch.sh camera-sim 70              # events
+scripts/camera-watch.sh camera-sim 40 shot.jpg     # one snapshot
+```
+
+An event, as it arrives:
+
+```json
+{"data":{"IsMotion":"true"},"eventNotifier":"CellMotionDetector/Motion","name":"motion",
+ "source":{"Rule":"lab","VideoAnalyticsConfigurationToken":"vac0","VideoSourceConfigurationToken":"vsc0"}}
+```
+
+with the rest in MQTT 5 user properties, in CloudEvents terms: `time`, `source`, `subject`
+(`camera-sim-events/Default/motion`), `asset_name`, the full ONVIF `topic`, and `dataschema`, a reference into your
+schema registry.
+
+**About the "learned" schema.** The connector registers it for you, but it is an envelope and not a description of
+the event: `name` and `eventNotifier` are strings, `source` and `data` are just `object`. Motion and tamper share one
+schema. Nothing in it says there is an `IsMotion`, or that the value is the string `"true"` and not a boolean. You
+still write the schema you want to store.
+
+Two more things the payload doesn't tell you. There is no timestamp in it (use the `time` property). And ONVIF marks
+whether a message is a change or just the current state sent to a new subscriber; the connector doesn't pass that on,
+so after a restart the current state arrives again and looks like an event.
+
+Pictures:
+
+- The snapshot on the broker is a plain JPEG, 84 KB for the 1280x720 test pattern.
+- Each stream is its own RTSP session, open all the time, even for one snapshot every 10 seconds. Three streams in
+  one asset are three sessions to the camera, and cameras accept few.
+- A 30-second clip of the test pattern is 5.6 MB.
+- On disk, 1.5.1 writes `<root>/<path>/clip_<UTC time>_30s.mkv`. Learn describes device, endpoint, asset and stream
+  folders below the path; they weren't there. Give every stream its own path, or two cameras share a folder.
+- Local files are deleted after 10 minutes by default, local shared files after 30 days. The template here says 1 hour.
+- **Clips include sound** if the camera has a microphone. Nothing in the asset asks for it.
+

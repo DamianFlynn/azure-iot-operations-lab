@@ -12,6 +12,8 @@ param adrNamespaceName string = 'adr-iot-lab-ne'
 param connectorVersion string = '1.5.1'
 @description('Service name of the simulated camera (k8s/camera-sim).')
 param cameraHost string = 'camera-sim.lab-apps.svc.cluster.local'
+@description('Site level of the MQTT topics.')
+param site string = 'edge01'
 
 resource instance 'Microsoft.IoTOperations/instances@2026-10-01' existing = {
   name: aioInstanceName
@@ -27,8 +29,24 @@ var extendedLocation = {
   type: 'CustomLocation'
 }
 var connectors = [
-  { name: 'onvif', endpointType: 'Microsoft.Onvif' }
-  { name: 'media', endpointType: 'Microsoft.Media' }
+  { name: 'onvif', endpointType: 'Microsoft.Onvif', settings: {} }
+  {
+    name: 'media'
+    endpointType: 'Microsoft.Media'
+    // Files: a local PVC (k8s/camera-sim/media-pvc.yaml) as the connector's "local shared" root. Mounting it is not
+    // enough, localSharedPath turns it on. Every value is a string. Files live one hour here, not the default 30 days.
+    settings: {
+      persistentVolumeClaims: [
+        { claimName: 'media-local', mountPath: '/local-shared' }
+      ]
+      additionalConfiguration: {
+        localSharedPath: '/local-shared'
+        localSharedSnapshotRetentionMinutes: '60'
+        localSharedClipRetentionMinutes: '60'
+        localSharedRetentionIntervalMinutes: '60'
+      }
+    }
+  }
 ]
 
 resource templates 'Microsoft.IoTOperations/instances/akriConnectorTemplates@2026-10-01' = [for c in connectors: {
@@ -50,7 +68,7 @@ resource templates 'Microsoft.IoTOperations/instances/akriConnectorTemplates@202
     }
     runtimeConfiguration: {
       runtimeConfigurationType: 'ManagedConfiguration'
-      managedConfigurationSettings: {
+      managedConfigurationSettings: union(c.settings, {
         managedConfigurationType: 'ImageConfiguration'
         imageConfigurationSettings: {
           imageName: 'azureiotoperations/akri-connectors/${c.name}'
@@ -66,7 +84,7 @@ resource templates 'Microsoft.IoTOperations/instances/akriConnectorTemplates@202
             tag: connectorVersion
           }
         }
-      }
+      })
     }
   }
 }]
@@ -98,4 +116,121 @@ resource camera 'Microsoft.DeviceRegistry/namespaces/devices@2026-04-01' = {
     }
   }
   dependsOn: [templates]
+}
+
+// What to take from it. The connector's discovered asset proposes every ONVIF device and media call as a management
+// action too, including SystemReboot, SetSystemFactoryDefault and CreateUsers: "Import and create asset" brings them
+// along unless you remove them. This asset has the events and nothing else.
+resource cameraEvents 'Microsoft.DeviceRegistry/namespaces/assets@2026-04-01' = {
+  parent: adrNamespace
+  name: 'camera-sim-events'
+  location: resourceGroup().location
+  extendedLocation: extendedLocation
+  properties: {
+    displayName: 'SIMULATED camera: events'
+    enabled: true
+    deviceRef: {
+      deviceName: camera.name
+      endpointName: 'camera-sim-onvif'
+    }
+    eventGroups: [
+      {
+        name: 'Default'
+        events: [for e in [
+          { name: 'motion', source: 'CellMotionDetector/Motion' }
+          { name: 'tamper', source: 'TamperDetector/Tamper' }
+        ]: {
+          name: e.name
+          dataSource: e.source
+          destinations: [
+            {
+              target: 'Mqtt'
+              configuration: {
+                topic: 'lab/${site}/cameras/camera-sim/events/${e.name}'
+                qos: 'Qos1'
+                retain: 'Never'
+                ttl: 3600
+              }
+            }
+          ]
+        }]
+      }
+    ]
+  }
+}
+
+// The video: a second device, because the media connector has its own endpoint type. The ONVIF connector discovers
+// these addresses (four transports per profile), but on 1.5.45 the discovered device did not reach Azure, so the
+// device is written by hand from what was discovered (docs/akri-cameras.md).
+resource cameraMedia 'Microsoft.DeviceRegistry/namespaces/devices@2026-04-01' = {
+  parent: adrNamespace
+  name: 'camera-sim-media'
+  location: resourceGroup().location
+  extendedLocation: extendedLocation
+  properties: {
+    enabled: true
+    manufacturer: 'Lab'
+    model: 'SIMULATED camera'
+    endpoints: {
+      outbound: {
+        assigned: {}
+      }
+      inbound: {
+        'camera-sim-main': {
+          endpointType: 'Microsoft.Media'
+          address: 'rtsp://${cameraHost}:8554/main'
+          authentication: {
+            method: 'Anonymous'
+          }
+        }
+      }
+    }
+  }
+  dependsOn: [templates]
+}
+
+resource cameraVideo 'Microsoft.DeviceRegistry/namespaces/assets@2026-04-01' = {
+  parent: adrNamespace
+  name: 'camera-sim-video'
+  location: resourceGroup().location
+  extendedLocation: extendedLocation
+  properties: {
+    displayName: 'SIMULATED camera: snapshots and clips'
+    enabled: true
+    deviceRef: {
+      deviceName: cameraMedia.name
+      endpointName: 'camera-sim-main'
+    }
+    streams: [
+      {
+        name: 'snapshot-mqtt' // an image on the broker every 10 s
+        streamConfiguration: string({ taskType: 'snapshot-to-mqtt', autostart: true, format: 'jpeg', snapshotsPerSecond: json('0.1') })
+        destinations: [
+          {
+            target: 'Mqtt'
+            configuration: {
+              topic: 'lab/${site}/cameras/camera-sim/snapshot'
+              qos: 'Qos1'
+              retain: 'Never'
+              ttl: 60
+            }
+          }
+        ]
+      }
+      {
+        name: 'snapshot-fs' // an image on the edge disk every minute
+        streamConfiguration: string({ taskType: 'snapshot-to-fs', autostart: true, format: 'jpeg', snapshotsPerSecond: json('0.0167') })
+        destinations: [
+          { target: 'Storage', configuration: { path: '/local-shared/snapshots' } }
+        ]
+      }
+      {
+        name: 'clip-fs' // 30-second clips on the edge disk, back to back
+        streamConfiguration: string({ taskType: 'clip-to-fs', autostart: true, format: 'mkv', duration: 30 })
+        destinations: [
+          { target: 'Storage', configuration: { path: '/local-shared/clips' } }
+        ]
+      }
+    ]
+  }
 }

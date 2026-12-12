@@ -1,0 +1,14 @@
+# The media connector's "local shared" storage root: snapshots and clips on the edge disk (infra/aio/cameras.bicep
+# mounts it at /local-shared). local-path on the node. Nothing here goes to the cloud: that needs Azure Container
+# Storage enabled by Azure Arc and a cloud ingest volume.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: media-local
+  namespace: azure-iot-operations
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 5Gi
