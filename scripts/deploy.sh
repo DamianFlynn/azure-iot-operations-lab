@@ -58,9 +58,12 @@ case "$layer" in
           --template-file "$root/infra/aio/cameras.bicep") ;;
   rules)
     # The house rules as data flow graphs (docs/automations.md). Edge online. Off again: scripts/rules-off.sh.
+    ext=$("$AZ" k8s-extension list -g "$LAB_RG" --cluster-name "$LAB_CLUSTER" --cluster-type connectedClusters \
+      --query "[?extensionType=='microsoft.iotoperations'].name | [0]" -o tsv)
+    [ -n "$ext" ] || { echo "no Azure IoT Operations extension on $LAB_CLUSTER (scripts/aio-deploy.sh)" >&2; exit 1; }
     args=(deployment group --resource-group "$LAB_RG" --name "rules-$stamp"
           --template-file "$root/infra/aio/rules.bicep"
-          --parameters enableGraph="${RULES_GRAPH:-true}" enableWasm="${RULES_WASM:-false}"
+          --parameters aioExtensionName="$ext" enableGraph="${RULES_GRAPH:-true}" enableWasm="${RULES_WASM:-false}"
                        enableCloudUp="${RULES_CLOUD:-false}" wasmTag="${RULES_WASM_TAG:-0.1.1}") ;;
   cloud-rules)
     # The house rules in an Azure Function. Event Hubs and Event Grid on first; the code goes up with scripts/rules-cloud-on.sh.
