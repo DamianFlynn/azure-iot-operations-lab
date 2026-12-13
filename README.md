@@ -107,13 +107,14 @@ scripts/broker-external-test.sh                        # 11 cases from the opera
 # part 5 - the house broker, bridged to the AIO broker
 scripts/home-broker.sh                                 # certs, Mosquitto, simulated ESP32
 scripts/home-broker-test.sh                            # AIO side, through the Arc tunnel
-# data flows to the cloud and back (paid sinks only for a test: scripts/sinks-off.sh after)
-LAB_EVENTHUBS=true LAB_EVENTGRID=true LAB_EG_PROBE_THUMB=<sha256> scripts/deploy.sh cloud-sinks
+# part 6 - data flows to the cloud and back (paid sinks only for a test: scripts/sinks-off.sh after)
+export LAB_EG_PROBE_THUMB=$(scripts/eventgrid-probe-cert.sh)   # test client certificate for Event Grid
+LAB_EVENTHUBS=true LAB_EVENTGRID=true scripts/deploy.sh cloud-sinks
 LAB_EVENTHUBS=true LAB_EVENTGRID=true scripts/deploy.sh dataflows
 scripts/dataflow-test.sh
 scripts/dataflow-enrich.sh                             # enrichment from a state store dataset (datasets/sites.jsonl)
 scripts/dataflow-buffer-test.sh                        # data flow pod deleted mid-stream: nothing lost
-kubectl apply -f k8s/device-metrics/                   # device metrics -> managed Prometheus -> Grafana
+scripts/device-metrics.sh                              # device metrics -> managed Prometheus -> Grafana
 # container registry (addendum)
 scripts/deploy.sh registry
 scripts/acr-build.sh containers/hello-edge lab/hello-edge 0.1.0

@@ -153,6 +153,10 @@ def run(a):
                 if k == "state" and v == "TOGGLE":
                     v = "OFF" if doc.get("state") == "ON" else "ON"
                 doc[k] = v
+            if "occupied_heating_setpoint" in cmd:  # a SIMULATED valve: it opens when asked for more than it measures
+                want = (doc["occupied_heating_setpoint"] - doc.get("local_temperature", 18)) * 50
+                doc["heating_valve_position"] = round(min(100, max(0, want)))
+                doc["running_state"] = "heat" if doc["heating_valve_position"] else "idle"
             doc["last_seen"] = now_iso()
             state[p[1]] = doc
             time.sleep(a.delay)

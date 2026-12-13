@@ -57,7 +57,7 @@ for p in 1 2; do
   RANGE="${CAMERA_RANGE:-45m}" render iotlab-cameras "$p" "${CAMERA:-camera-sim}-panel-$p" "&var-camera=${CAMERA:-camera-sim}"
 done
 # Automations: what each engine did, against the sensor that made it do so.
-for p in 1 2; do
+for p in 1 2 3 4; do
   RANGE="${RULES_RANGE:-30m}" render iotlab-automations "$p" "automations-panel-$p"
 done
 # The log panels (Azure Monitor datasource, Container insights tables) query at subscription scope through the

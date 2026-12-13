@@ -49,6 +49,26 @@ because Bicep can't do them today, or can't do them usefully. Learn pages were r
 | 19 | `az iot ops identity assign` | Federated credential on the cluster OIDC issuer + instance update | same page | `az iot ops identity assign --name aio-iot-lab-ne -g rg-iot-lab-ne --mi-user-assigned <id-cloud>` |
 | 20 | Restart the schema registry | Kubernetes action | same page | `kubectl rollout restart statefulset adr-schema-registry -n azure-iot-operations` |
 
+**Trap: the namespace filter in row 15 doesn't filter the container logs.** Learn, [*Configure container log collection with
+ConfigMap*](https://learn.microsoft.com/azure/azure-monitor/containers/kubernetes-data-collection-configmap#filter-container-logs)
+(2026-06-06), on namespace filtering in the log profile: "this doesn't apply to data sent to ContainerLogV2. This data can
+only be filtered using the ConfigMap." So `namespaceFilteringMode` and `namespaces` above leave `ContainerLogV2` alone.
+To filter it, apply the ConfigMap `container-azm-ms-agentconfig` (namespace `kube-system`;
+template: <https://aka.ms/container-azm-ms-agentconfig>) with:
+
+```toml
+[log_collection_settings]
+    [log_collection_settings.stdout]
+        enabled = true
+        exclude_namespaces = ["kube-system","gatekeeper-system","azure-arc"]
+    [log_collection_settings.stderr]
+        enabled = true
+        exclude_namespaces = ["kube-system","gatekeeper-system","azure-arc"]
+```
+
+The first two are the defaults when there is no ConfigMap. The agent pods restart by themselves to pick it up. The lab has not
+applied this: from Learn, not tested.
+
 **Done in Bicep in session 2, although Learn shows CLI:**
 
 - `infra/monitoring`: the Azure Monitor agent on the Arc server (an Arc extension, not a VM extension), its DCR and DCR association, the Azure Monitor workspace, and Managed Grafana with its role assignments.
@@ -86,6 +106,20 @@ because Bicep can't do them today, or can't do them usefully. Learn pages were r
 | 32 | External listener, authentication, authorization | **Bicep** (`infra/aio/broker-external.bicep`) | | `scripts/deploy.sh broker-external` |
 | 33 | Reader service account, its `aio-broker-auth/role=reader` annotation, a one-hour token with audience `lab-external-mqtt` | kubectl | Kubernetes objects; tokens are short-lived by design | `scripts/broker-external-test.sh` |
 | 34 | Test from outside the cluster | Arc SSH tunnel + `tools/mqtt5_probe.py` | No port is opened to the internet. The operator host reaches the node's ServiceLB address through `az ssh arc -L` | `scripts/broker-external-test.sh` (11 cases) |
+
+**The client certificates last 30 days, the CA 90.** When one expires, its client can't connect any more: the bridge, Node-RED and
+Telegraf go quiet. `scripts/broker-pki.sh` warns from 7 days before. To renew from the same CA and put the new ones on the
+cluster:
+
+```bash
+scripts/broker-pki.sh --renew
+scripts/home-broker.sh && scripts/device-metrics.sh      # the bridge, Telegraf
+scripts/node-red.sh                                      # Node-RED, when you have it (it runs device-metrics.sh too)
+scripts/eventgrid-probe-cert.sh --renew                  # only for Event Grid tests; redeploy cloud-sinks with the new thumbprint
+```
+
+The broker trusts the CA, not the single certificate, so the listener needs no change. When the CA itself is nearly out, `--renew` refuses: use
+`--rotate` and repeat the steps that use certificates. The renewal was checked with openssl, not yet on the lab's broker.
 
 **Trap: msi-acrpull federated credential audience.** The pull identity's federated credential must carry audience `api://AzureCRTokenExchange`, not the usual `api://AzureADTokenExchange`. With the wrong audience the binding never gets a token.
 
@@ -137,9 +171,9 @@ The data flow endpoint has no username field and generates its own client id. Le
 |---|---|---|---|---|
 | 41 | Cloud sinks: Delta container + schema (always); Event Hubs and Event Grid (switches) | **Bicep** (`infra/cloud-sinks`) | | `LAB_EVENTHUBS=true LAB_EVENTGRID=true LAB_EG_PROBE_THUMB=<sha256> scripts/deploy.sh cloud-sinks` |
 | 42 | Data flow profile, endpoints, flows | **Bicep** (`infra/aio/dataflows.bicep`) | | `LAB_EVENTHUBS=true LAB_EVENTGRID=true scripts/deploy.sh dataflows` |
-| 43 | Event Grid test client certificate | openssl | Key material stays off the repo | in the session journal; thumbprint into `LAB_EG_PROBE_THUMB` |
+| 43 | Event Grid test client certificate | openssl | Key material stays off the repo | `export LAB_EG_PROBE_THUMB=$(scripts/eventgrid-probe-cert.sh)`. **Not run against Event Grid**: the lab's certificate was made by hand, and this script was written afterwards |
 | 44 | End-to-end test | probe through the Arc tunnel and on Event Grid | | `scripts/dataflow-test.sh`; Delta via `az storage fs file list … --auth-mode login` |
-| 45 | Telegraf exporter + managed Prometheus scrape job | kubectl (`k8s/device-metrics/`) | Kubernetes objects; ama-metrics reads the ConfigMap by name | `kubectl apply -f k8s/device-metrics/` |
+| 45 | Telegraf exporter, its client certificate, and the managed Prometheus scrape job | openssl + kubectl (`k8s/device-metrics/`) | Key material and Kubernetes objects; ama-metrics reads the ConfigMap by name | `scripts/device-metrics.sh` |
 | 46 | Grafana dashboard import and panel render | Grafana HTTP API with an Entra token | Grafana content isn't ARM | `scripts/grafana-dashboard.sh` (Grafana on) |
 | 47 | Paid sinks off | CLI | Incremental Bicep never deletes | `scripts/sinks-off.sh` |
 
@@ -159,7 +193,7 @@ The data flow endpoint has no username field and generates its own client id. Le
 | 49 | Solar container, schema v1 + v2 | **Bicep** (`infra/cloud-sinks`) | | `scripts/deploy.sh cloud-sinks` |
 | 50 | Flow `solar-to-delta` | **Bicep** (`infra/aio/dataflows.bicep`) | | `scripts/deploy.sh dataflows` |
 | 51 | Node-RED + simulator images | ACR Tasks (`az acr build`) | Builds in Azure; no Docker on the operator host | `scripts/acr-build.sh` (called by `scripts/node-red.sh`) |
-| 52 | Client certs `nodered`, `telegraf`; secrets, flows ConfigMap, Node-RED + simulator, Telegraf | openssl + kubectl | Key material and Kubernetes objects stay off ARM | `scripts/node-red.sh` |
+| 52 | Client cert `nodered`; secrets, flows ConfigMap, Node-RED + simulator, Telegraf | openssl + kubectl | Key material and Kubernetes objects stay off ARM | `scripts/node-red.sh` |
 | 53 | OpenTelemetry Collector | Helm | A Kubernetes workload; Learn's manual path | `scripts/aio-observability.sh` |
 | 54 | Scrape jobs `otel` + `aio-annotated-pod-metrics` | kubectl | ama-metrics reads the ConfigMap by name | `scripts/aio-observability.sh` |
 | 55 | Point AIO at the collector | `az iot ops upgrade --ops-config …` | The instance's extension settings, not exposed as an ARM property | `scripts/aio-observability.sh` |

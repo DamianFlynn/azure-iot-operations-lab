@@ -98,7 +98,7 @@ instance.
 
 ## Devices in Grafana (not AIO health)
 
-House devices → Mosquitto → **Telegraf** (`k8s/device-metrics/telegraf.yaml`, official image by digest) → Prometheus metrics, e.g. `esphome_sensor_value{node="esp32-sim",sensor="temperature"}`. The cluster's managed Prometheus agent scrapes them (`ama-metrics-prometheus-config`) into the Azure Monitor workspace, and Managed Grafana graphs them (`grafana/dashboards/edge-devices.json`). Import and render with `scripts/grafana-dashboard.sh` while Grafana is on.
+House devices → Mosquitto → **Telegraf** (`k8s/device-metrics/telegraf.yaml`, official image by digest) → Prometheus metrics, e.g. `esphome_sensor_value{node="esp32-sim",sensor="temperature"}`. The cluster's managed Prometheus agent scrapes them (`ama-metrics-prometheus-config`) into the Azure Monitor workspace, and Managed Grafana graphs them (`grafana/dashboards/edge-devices.json`). Deploy with `scripts/device-metrics.sh`, which also makes Telegraf's client certificate: the pod doesn't start without that secret, and Node-RED isn't needed for it. Import and render with `scripts/grafana-dashboard.sh` while Grafana is on.
 
 | Route to a device graph | Monthly cost for a few devices | Why not (or why) |
 |---|---|---|

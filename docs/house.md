@@ -68,6 +68,38 @@ The alternative, one wide schema for all types, would be one table and one flow,
 that schema (a new version for everyone), every column would be null for most rows, and a mistake in one type's
 mapping would reach all of them: in a Delta flow a record with a mapped field of the wrong type is dropped (step 5).
 
+## Follow it one step at a time
+
+`main` is the **finished** state. There, the climate, light and valve flows read the stream that Node-RED filters (step 3),
+and climate goes to `house-zigbee-climate-v2` (step 5). So if you deploy `main` and run only step 1, without Node-RED, the climate
+table stays **empty**. There are two ways round it:
+
+- **Run the finished state:** deploy Node-RED first (`scripts/node-red.sh`), and count `house-zigbee-climate-v2`.
+- **Follow the steps:** each step is one commit, and steps 0 to 2 need no Node-RED.
+
+| Step | Commit | Node-RED | Climate lands in |
+|---|---|---|---|
+| 0, replay plumbing | `f7f8328` | no | (no table yet) |
+| 1, climate | `63e8e56` | no | `house-zigbee-climate` |
+| 2, lights | `3568d79` | no | `house-zigbee-climate` |
+| 3, plugs and change-only | `0855a01` | **yes** | `house-zigbee-climate` |
+| 4, valves and commands | `451ab9f` | yes | `house-zigbee-climate` |
+| 5, message types, schema v2 | `6a0bed5` | yes | `house-zigbee-climate-v2` |
+| 6, C-Bus | `a4db453` | yes | `house-zigbee-climate-v2` |
+
+```bash
+git worktree add ../lab-step 63e8e56 && cp lab.env ../lab-step/      # lab.env is git-ignored, so copy it
+../lab-step/scripts/deploy.sh broker-external
+../lab-step/scripts/deploy.sh cloud-sinks && ../lab-step/scripts/deploy.sh dataflows
+git -C ../lab-step checkout 3568d79                                  # the next step: deploy the same layers again
+```
+
+Deploy the three layers and the flows (`nodered/`) from the step's commit; run the replay and the test scripts from `main`.
+Two things to know: the deployment only adds and changes, so going **back** a step leaves the later flows running; and
+deploying an older commit over a newer lab takes the newer roles off the broker (the trap in step 4). Start on a lab that
+hasn't had the house yet. The Bicep of all seven commits builds; the steps were first run in this order, but not re-run from these
+commits.
+
 ## Step 0: replay plumbing (no schema yet)
 
 | Added | Why |
@@ -116,7 +148,7 @@ table and flow (empty for now).
 
 ```bash
 scripts/deploy.sh cloud-sinks && scripts/deploy.sh dataflows
-kubectl apply -f k8s/device-metrics/telegraf.yaml
+scripts/device-metrics.sh
 scripts/house-replay.sh run --only zigbee2mqtt/temperature-humidity- --start 0 --end 21600 --speed 120   # 6 h in 3 min
 scripts/house-delta-count.sh house-zigbee-climate house-zigbee-unhandled
 ```
@@ -157,7 +189,7 @@ flow's filter is generated from `zigbeeFlows`, so it now also skips lights witho
 for the light schema, table and flow only; the `~` lines on existing resources are read-only status noise.
 
 ```bash
-scripts/deploy.sh cloud-sinks && scripts/deploy.sh dataflows && kubectl apply -f k8s/device-metrics/telegraf.yaml
+scripts/deploy.sh cloud-sinks && scripts/deploy.sh dataflows && scripts/device-metrics.sh
 scripts/house-replay.sh run --only zigbee2mqtt/temperature-humidity-,zigbee2mqtt/light- --start 43200 --end 64800 --speed 120
 scripts/house-delta-count.sh house-zigbee-climate house-zigbee-light house-zigbee-unhandled
 ```

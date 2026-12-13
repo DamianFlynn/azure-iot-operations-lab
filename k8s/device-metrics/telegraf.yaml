@@ -89,11 +89,46 @@ data:
       name_override = "house_zigbee"
       fieldinclude = ["temperature", "humidity", "brightness", "state", "power", "voltage", "energy_today",
                       "local_temperature", "occupied_heating_setpoint", "running_state", "linkquality",
-                      "illuminance"]  # the last one: the SYNTHETIC light sensor of the house rules (docs/automations.md)
+                      "illuminance", "heating_valve_position"]  # the light sensor is SYNTHETIC (docs/automations.md)
       tagexclude = ["topic"]
       [[inputs.mqtt_consumer.topic_parsing]]
         topic = "zigbee2mqtt/+"
         tags = "_/device"
+    # Automations: the COMMANDS the rules send, next to what the devices report. A command is a moment, and a scrape comes
+    # every 30 s, so count them, per device and per command.
+    #   house_commands_sent{device="light-01", command="ON"} 3
+    [[inputs.mqtt_consumer]]
+      servers = ["tcp://mosquitto.lab-home.svc.cluster.local:1883"]
+      topics = ["zigbee2mqtt/+/set"]
+      client_id = "telegraf-house-commands"
+      qos = 0
+      data_format = "json"
+      json_string_fields = ["state"]
+      name_override = "house_commands"
+      tagexclude = ["topic"]
+      [[inputs.mqtt_consumer.topic_parsing]]
+        topic = "zigbee2mqtt/+/set"
+        tags = "_/device/_"
+    [[processors.starlark]]
+      namepass = ["house_commands"]
+      source = '''
+    state = {}
+    def apply(metric):
+        what = metric.fields.get("state")
+        if what == None:
+            point = metric.fields.get("occupied_heating_setpoint")
+            if point == None:
+                return None
+            what = str(int(point)) + " C"
+        key = metric.tags["device"] + "/" + what
+        state[key] = state.get(key, 0) + 1
+        out = Metric("house_commands")
+        out.tags["device"] = metric.tags["device"]
+        out.tags["command"] = what
+        out.fields["sent"] = state[key]
+        out.time = metric.time
+        return out
+    '''
     # Step 5: availability, its own message type: {"state":"online|offline"} per device.
     [[inputs.mqtt_consumer]]
       servers = ["tcp://mosquitto.lab-home.svc.cluster.local:1883"]
@@ -155,12 +190,12 @@ data:
           heat = 1
           idle = 0
     [[outputs.prometheus_client]] # counters of rare events must not expire between events
-      namepass = ["camera_events"]
+      namepass = ["camera_events", "house_commands"]
       listen = ":9274"
       metric_version = 2
       expiration_interval = "0s"
     [[outputs.prometheus_client]]
-      namedrop = ["camera_events"]
+      namedrop = ["camera_events", "house_commands"]
       listen = ":9273"
       metric_version = 2
       expiration_interval = "180s"
@@ -196,7 +231,7 @@ spec:
         - name: conf
           configMap: {name: telegraf-conf}
         - name: certs
-          secret: {secretName: telegraf-x509} # scripts/node-red.sh
+          secret: {secretName: telegraf-x509} # scripts/device-metrics.sh
 ---
 apiVersion: v1
 kind: Service

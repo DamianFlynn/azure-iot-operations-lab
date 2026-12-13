@@ -64,6 +64,8 @@ gh variable set LAB_SSH_PUBLIC_KEY --body "$(cat ~/.ssh/iot-lab_ed25519.pub)"
 
 **The broker-external layer is checked only while the cluster is connected,** in what-if as well as deploy. Its resources sit on the custom location, and ARM's preflight asks the cluster: with the edge deallocated, what-if fails with `PreflightValidationFailed - Cannot connect to the hybrid connection because no agent is connected in the target arc resource`. Found on the first PR after session 3 (that PR passed only because the VM was up).
 
+**A deploy right after a VM start has to wait.** The lab VM runs without its guest agent, so Azure keeps it in `Updating` for about 25 minutes after a start, although it works. In that time the VM reports no disk type, and the `lab` layer fails with `Managed disk storage account type change through Virtual Machine ... is not allowed`. Nothing is changed by the failure. Seen on 2026-12-12; the deploy job now waits until the VM has settled.
+
 **Public logs carry no ids.** Run logs of a public repository are public. The what-if job prints only, per layer, each change kind and the resource type/name:
 - the resource id is cut after its last `/providers/`;
 - GUID-shaped segments are replaced with `<guid>`;
