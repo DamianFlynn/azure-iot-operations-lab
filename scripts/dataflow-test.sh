@@ -4,7 +4,7 @@
 #  edge -> cloud : sensor-01 (X.509) publishes JSON on lab/edge01/sensor-01/telemetry (AIO listener via Arc tunnel)
 #                  -> Event Grid MQTT  (an X.509 subscriber on the Event Grid broker sees it, transformed)
 #                  -> Event Hubs       (the eventhubs-to-edge flow echoes it back onto lab/edge01/cloud/eventhubs)
-#                  -> ADLS Gen2 Delta  (checked separately: scripts/delta-check.sh, after the 15 s batch)
+#                  -> ADLS Gen2 Delta  (checked separately, after the 15 s batch: scripts/house-delta-count.sh telemetry)
 #  cloud -> edge : the Event Grid client publishes cmd/edge01/esp32-sim/relay -> eventgrid-to-edge flow ->
 #                  lab/edge01/home/esp32-sim/switch/relay/command -> Mosquitto bridge -> the simulated device,
 #                  whose new state comes back up through the bridge.

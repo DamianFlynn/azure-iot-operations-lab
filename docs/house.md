@@ -2,11 +2,54 @@
 
 The house's own MQTT traffic was captured for a day (Zigbee2MQTT and the C-Bus bridge cbus2-mqtt, read-only) and
 is **replayed** into the lab's house-broker stand-in, which is bridged to the Azure IoT Operations broker as in part
-5. The capture is private and not in this repo (`tests/fixtures/house-synthetic.jsonl` is a tiny synthetic stand-in
-with the same shapes). Nothing is ever sent toward the real house.
+5. The capture is private and not in this repo; a **synthetic house** with the same shapes is, and you can run this whole
+page with it (next section). `tests/fixtures/house-synthetic.jsonl` shows those shapes in ten lines. Nothing is ever sent toward the real house.
 
 This page is built the way the post tells it: **one device type at a time**, each step a separate PR. Each step
 records what was added, what did not change, the commands, and a check that the earlier types still flow.
+
+## Replay it yourself: the synthetic house
+
+You don't need the capture. `tools/house_synthetic.py` writes a day of an **invented** house in the same layout: the same
+kinds of device, topics and keys, with made-up addresses and values from simple models. Same seed, same files.
+
+```bash
+scripts/house-replay.sh setup --synthetic     # write the set to ~/iot-lab-work/house-synthetic, start the pod, copy it in
+python3 tools/house_synthetic.py /tmp/house   # or only write the files: no lab, no Azure, two seconds
+```
+
+After that every `house-replay.sh run` command on this page works as written: the device names and the capture hours are the
+same. Where a step says `HOUSE_SAMPLES=<capture dir> ... setup`, use `setup --synthetic`. Where a tool asks for a capture,
+give it `~/iot-lab-work/house-synthetic/zigbee2mqtt/replay-24h.jsonl.gz`.
+
+**What you get:** 20 climate sensors, 22 lights, 6 plugs, 25 radiator valves, 40 C-Bus groups with their hourly poll, and one
+light-level sensor for `docs/automations.md`. 81,462 messages, 41 MB (the real house sends bigger messages, 105 MB a day).
+
+**Your numbers will differ from the ones on this page**, which come from the real capture. With the default seed, expect:
+
+| | Messages | After change-only (plugs: one a minute) |
+|---|---:|---:|
+| climate, hours 0–6 / 6–12 / 12–18 / 18–24 | 678 / 702 / 688 / 680 | 379 / 438 / 347 / 403 |
+| light, the same hours | 3,662 / 3,655 / 3,642 / 3,652 | 196 / 50 / 22 / 269 |
+| valves, the same hours | 2,350 / 2,358 / 2,356 / 2,356 | 343 / 459 / 410 / 419 |
+| plugs, per six hours | 12,960 | about 2,160 |
+| **whole day**: climate, light, valves, plugs | 2,748, 14,611, 9,420, 51,840 | 1,563, 471, 1,572, about 8,640 |
+| whole day: C-Bus states and levels, events | 2,422, 16 | 582, 16 |
+
+The six-hour figures after change-only are for a Node-RED that has just started and has nothing to compare with. One that
+has been running forwards a few less.
+
+Three things in it the capture didn't have, so that the later steps have something to show:
+
+- `light-22` goes offline at capture hour 14 and is announced again 40 minutes later: two more availability messages and one
+  `bridge/event` (step 5). `temperature-humidity-20` and `thermostat-trv-25` are offline all day.
+- `light-level-01` has a type no flow handles, so its 288 messages a day belong in `house-zigbee-unhandled`.
+- The room of `temperature-humidity-09` crosses both thresholds of the cold rule, twice.
+
+**What was checked, and what wasn't** (2026-12-12): `python3 -m unittest discover -s tests` checks the files against the
+replay script, the dataset tool, the columns in `infra/cloud-sinks`, both house rules and the committed Node-RED function.
+The whole day was also replayed into an MQTT broker on a laptop. It has **not** been replayed on the cluster: the table is
+what the tools predict, not rows counted in Delta.
 
 ## The design choice that makes this incremental
 
@@ -25,6 +68,38 @@ The alternative, one wide schema for all types, would be one table and one flow,
 that schema (a new version for everyone), every column would be null for most rows, and a mistake in one type's
 mapping would reach all of them: in a Delta flow a record with a mapped field of the wrong type is dropped (step 5).
 
+## Follow it one step at a time
+
+`main` is the **finished** state. There, the climate, light and valve flows read the stream that Node-RED filters (step 3),
+and climate goes to `house-zigbee-climate-v2` (step 5). So if you deploy `main` and run only step 1, without Node-RED, the climate
+table stays **empty**. There are two ways round it:
+
+- **Run the finished state:** deploy Node-RED first (`scripts/node-red.sh`), and count `house-zigbee-climate-v2`.
+- **Follow the steps:** each step is one commit, and steps 0 to 2 need no Node-RED.
+
+| Step | Commit | Node-RED | Climate lands in |
+|---|---|---|---|
+| 0, replay plumbing | `f7f8328` | no | (no table yet) |
+| 1, climate | `63e8e56` | no | `house-zigbee-climate` |
+| 2, lights | `3568d79` | no | `house-zigbee-climate` |
+| 3, plugs and change-only | `0855a01` | **yes** | `house-zigbee-climate` |
+| 4, valves and commands | `451ab9f` | yes | `house-zigbee-climate` |
+| 5, message types, schema v2 | `6a0bed5` | yes | `house-zigbee-climate-v2` |
+| 6, C-Bus | `a4db453` | yes | `house-zigbee-climate-v2` |
+
+```bash
+git worktree add ../lab-step 63e8e56 && cp lab.env ../lab-step/      # lab.env is git-ignored, so copy it
+../lab-step/scripts/deploy.sh broker-external
+../lab-step/scripts/deploy.sh cloud-sinks && ../lab-step/scripts/deploy.sh dataflows
+git -C ../lab-step checkout 3568d79                                  # the next step: deploy the same layers again
+```
+
+Deploy the three layers and the flows (`nodered/`) from the step's commit; run the replay and the test scripts from `main`.
+Two things to know: the deployment only adds and changes, so going **back** a step leaves the later flows running; and
+deploying an older commit over a newer lab takes the newer roles off the broker (the trap in step 4). Start on a lab that
+hasn't had the house yet. The Bicep of all seven commits builds; the steps were first run in this order, but not re-run from these
+commits.
+
 ## Step 0: replay plumbing (no schema yet)
 
 | Added | Why |
@@ -40,7 +115,7 @@ Nothing schema-specific: the bridge and the dataset work for any device type.
 
 ```bash
 scripts/deploy.sh broker-external && scripts/home-broker.sh
-HOUSE_SAMPLES=<capture dir> scripts/house-replay.sh setup
+HOUSE_SAMPLES=<capture dir> scripts/house-replay.sh setup     # or: scripts/house-replay.sh setup --synthetic
 scripts/house-replay.sh run --start 0 --end 600 --speed 10   # ten capture minutes, all types
 scripts/house-dataset.sh
 ```
@@ -73,7 +148,7 @@ table and flow (empty for now).
 
 ```bash
 scripts/deploy.sh cloud-sinks && scripts/deploy.sh dataflows
-kubectl apply -f k8s/device-metrics/telegraf.yaml
+scripts/device-metrics.sh
 scripts/house-replay.sh run --only zigbee2mqtt/temperature-humidity- --start 0 --end 21600 --speed 120   # 6 h in 3 min
 scripts/house-delta-count.sh house-zigbee-climate house-zigbee-unhandled
 ```
@@ -114,7 +189,7 @@ flow's filter is generated from `zigbeeFlows`, so it now also skips lights witho
 for the light schema, table and flow only; the `~` lines on existing resources are read-only status noise.
 
 ```bash
-scripts/deploy.sh cloud-sinks && scripts/deploy.sh dataflows && kubectl apply -f k8s/device-metrics/telegraf.yaml
+scripts/deploy.sh cloud-sinks && scripts/deploy.sh dataflows && scripts/device-metrics.sh
 scripts/house-replay.sh run --only zigbee2mqtt/temperature-humidity-,zigbee2mqtt/light- --start 43200 --end 64800 --speed 120
 scripts/house-delta-count.sh house-zigbee-climate house-zigbee-light house-zigbee-unhandled
 ```

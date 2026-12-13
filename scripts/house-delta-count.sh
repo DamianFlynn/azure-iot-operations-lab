@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Parts 9 and 10: rows per house Delta table, from each table's _delta_log (sum of numRecords over the commits), signed in as
 # the operator (Storage Blob Data Reader on the containers). No Spark, no parquet reader needed.
-#   scripts/house-delta-count.sh [table ...]      default: every house-* container
+#   scripts/house-delta-count.sh [table ...]      default: every house-* container; any other Delta container
+#                                                 works too, e.g. telemetry or solar
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 assert_lab_subscription

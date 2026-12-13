@@ -12,13 +12,24 @@
 # own PKI (or Azure Device Registry) and keeps the CA key off the edge entirely.
 #
 # Usage: broker-pki.sh            create what is missing, then apply the ConfigMap
-#        broker-pki.sh --rotate   start again (new CA: every device certificate changes)
+#        broker-pki.sh --renew    new client certificates (30 days) from the same CA; then put them on the cluster:
+#                                 scripts/home-broker.sh (bridge), scripts/device-metrics.sh (Telegraf), scripts/node-red.sh
+#        broker-pki.sh --rotate   start again (new CA: every device certificate changes; deletes all of $PKI, the Node-RED
+#                                 login and the Event Grid test certificate included)
+# Client certificates last 30 days, the CA 90. An expired one stops its client at the next connect; every run warns from 7
+# days before.
 set -euo pipefail
 PKI="${PKI:-$HOME/iot-lab-work/pki}"
 export KUBECONFIG="${KUBECONFIG:-$HOME/iot-lab-work/kube/k3s-edge01.yaml}"
 KUBECTL="${KUBECTL:-$HOME/iot-lab-work/home/.azure/kubectl-client/kubectl}"
 OPENSSL="${OPENSSL:-openssl}"
-[ "${1:-}" = "--rotate" ] && rm -rf "$PKI"
+renew=
+case "${1:-}" in
+  "") ;;
+  --renew) renew=1 ;;
+  --rotate) rm -rf "$PKI" ;;
+  *) echo "usage: $0 [--renew|--rotate]" >&2; exit 2 ;;
+esac
 mkdir -p "$PKI"; chmod 700 "$PKI"; cd "$PKI"; umask 077
 
 ca() { # name subject
@@ -28,7 +39,11 @@ ca() { # name subject
     -addext "basicConstraints=critical,CA:TRUE,pathlen:0" -addext "keyUsage=critical,keyCertSign,cRLSign"
 }
 leaf() { # name ca
-  [ -f "$1.pem" ] && return 0
+  if [ -f "$1.pem" ] && [ -z "$renew" ]; then
+    "$OPENSSL" x509 -in "$1.pem" -noout -checkend 604800 >/dev/null ||
+      echo "WARNING: $PKI/$1.pem expires within 7 days, or has expired: run scripts/broker-pki.sh --renew" >&2
+    return 0
+  fi
   "$OPENSSL" ecparam -name prime256v1 -genkey -noout -out "$1.key"
   "$OPENSSL" req -new -key "$1.key" -subj "/CN=$1" -out "$1.csr"
   printf 'basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=clientAuth\n' > "$1.ext"
@@ -37,6 +52,10 @@ leaf() { # name ca
   rm -f "$1.csr" "$1.ext"
 }
 
+# A certificate can't outlive the CA that signed it: with less than 30 days left on the CA, renewing is not enough.
+if [ -n "$renew" ] && [ -f device-ca.pem ] && ! "$OPENSSL" x509 -in device-ca.pem -noout -checkend 2592000 >/dev/null; then
+  echo "the device CA itself expires within 30 days: use --rotate, then redo every step that uses a certificate" >&2; exit 1
+fi
 ca device-ca "/CN=iot-lab device CA"
 ca rogue-ca  "/CN=iot-lab device CA"     # same name, different key: the broker must still refuse it
 leaf sensor-01 device-ca

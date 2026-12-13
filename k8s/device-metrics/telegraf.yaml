@@ -231,7 +231,7 @@ spec:
         - name: conf
           configMap: {name: telegraf-conf}
         - name: certs
-          secret: {secretName: telegraf-x509} # scripts/node-red.sh
+          secret: {secretName: telegraf-x509} # scripts/device-metrics.sh
 ---
 apiVersion: v1
 kind: Service

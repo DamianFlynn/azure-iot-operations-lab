@@ -5,14 +5,16 @@
 #   wrong-type   "temperature": "warm"      (schema: double)
 #   missing      no "humidity"               (schema: nullable double)
 #   extra        an unknown key "pressure"  (not in the schema, not mapped)
-# Then: rows in house-zigbee-climate before/after, and what the data flow logged.
+# Then: rows in the climate table before/after (v2, where the flow writes since schema version 2), and what the data flow
+# logged. The flow reads the change-only stream, so Node-RED must be running. At the commit of an earlier step:
+# TABLE=house-zigbee-climate.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 export KUBECONFIG="${KUBECONFIG:-$HOME/iot-lab-work/kube/k3s-edge01.yaml}"
 KUBECTL="${KUBECTL:-$HOME/iot-lab-work/home/.azure/kubectl-client/kubectl}"
-DEVICE="${DEVICE:-temperature-humidity-01}"
-before=$("$root/scripts/house-delta-count.sh" house-zigbee-climate | awk '{print $2}')
+DEVICE="${DEVICE:-temperature-humidity-01}"; TABLE="${TABLE:-house-zigbee-climate-v2}"
+before=$("$root/scripts/house-delta-count.sh" "$TABLE" | awk '{print $2}')
 echo "climate rows before: $before"
 "$KUBECTL" -n lab-home exec house-sim -- python3 -I -c '
 import gzip, json, sys
@@ -35,7 +37,7 @@ since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 "$KUBECTL" -n lab-home exec house-sim -- python3 -u -I /tools/mqtt_replay.py --host mosquitto.lab-home.svc.cluster.local \
   --virtual-clock --speed 1 /work/nonconforming.jsonl | tail -2
 sleep 45
-after=$("$root/scripts/house-delta-count.sh" house-zigbee-climate | awk '{print $2}')
+after=$("$root/scripts/house-delta-count.sh" "$TABLE" | awk '{print $2}')
 echo "climate rows after: $after (+$((after - before)) of 3 sent)"
 echo "== data flow log (house-zigbee-climate) since $since"
 "$KUBECTL" -n azure-iot-operations logs aio-dataflow-lab-cloud-0 --since-time="$since" 2>&1 | grep "house-zigbee-climate" |
