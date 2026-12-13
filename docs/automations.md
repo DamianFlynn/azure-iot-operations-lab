@@ -254,7 +254,9 @@ You don't need a house capture: `setup --synthetic` writes an invented one (`doc
 the outage test make their own sensor messages and never use the capture at all. Only `scripts/rules-day.sh` reads it, for the
 room temperature. In the synthetic set that room crosses 17.0 and 17.8 °C twice, so each engine should move its valve **four**
 times and switch its light on once. That was checked against the Function's code and, on a laptop, with the Node-RED function and an MQTT
-broker. It was not run on the cluster. With your own capture: `HOUSE_SAMPLES=<capture dir> scripts/house-replay.sh setup`.
+broker. `scripts/rules-day.sh` itself was not run on the cluster with the synthetic set. The plain replay of `docs/house.md` was, with Node-RED's rules on:
+four valve moves as predicted, after one command that set the valve low at the start, but the light was switched on twice. That replay starts its day at the moment you start it, so the
+hour of day doesn't match the light; add `--clock-base <yesterday>T21:00:00Z` to line them up. With your own capture: `HOUSE_SAMPLES=<capture dir> scripts/house-replay.sh setup`.
 
 ```bash
 scripts/node-red.sh                                         # Node-RED with the rules tab, state on disk

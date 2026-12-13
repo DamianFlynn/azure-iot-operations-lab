@@ -119,11 +119,14 @@ def run(a):
     def pub(topic, payload, retain=False):
         sock.sendall(packet(0x30 | (1 if retain else 0), utf8(topic) + payload.encode()))
 
+    pinged = time.time()
     while True:
+        if time.time() - pinged > 25:  # by the clock, not only when it's quiet: in a busy replay the broker hears nothing else from us
+            sock.sendall(b"\xc0\x00")
+            pinged = time.time()
         try:
             first, body = read_packet(sock)
         except socket.timeout:
-            sock.sendall(b"\xc0\x00")
             continue
         if first >> 4 != 3:
             continue

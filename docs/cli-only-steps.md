@@ -119,7 +119,8 @@ scripts/eventgrid-probe-cert.sh --renew                  # only for Event Grid t
 ```
 
 The broker trusts the CA, not the single certificate, so the listener needs no change. When the CA itself is nearly out, `--renew` refuses: use
-`--rotate` and repeat the steps that use certificates. The renewal was checked with openssl, not yet on the lab's broker.
+`--rotate` and repeat the steps that use certificates. Done on the lab on 2026-12-13: the
+bridge, Telegraf and Node-RED all reconnected with their new certificates.
 
 **Trap: msi-acrpull federated credential audience.** The pull identity's federated credential must carry audience `api://AzureCRTokenExchange`, not the usual `api://AzureADTokenExchange`. With the wrong audience the binding never gets a token.
 

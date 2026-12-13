@@ -25,19 +25,44 @@ give it `~/iot-lab-work/house-synthetic/zigbee2mqtt/replay-24h.jsonl.gz`.
 **What you get:** 20 climate sensors, 22 lights, 6 plugs, 25 radiator valves, 40 C-Bus groups with their hourly poll, and one
 light-level sensor for `docs/automations.md`. 81,462 messages, 41 MB (the real house sends bigger messages, 105 MB a day).
 
-**Your numbers will differ from the ones on this page**, which come from the real capture. With the default seed, expect:
+**Your numbers will differ from the ones on this page**, which come from the real capture. These are the ones to expect with the
+default seed. The whole day was replayed on the lab on 2026-12-13 (`--speed 60 --collapse-gaps 60`, all topics: 81,466 messages in 24 minutes)
+and the rows were counted in Delta before and after (`scripts/house-delta-count.sh`):
 
-| | Messages | After change-only (plugs: one a minute) |
-|---|---:|---:|
-| climate, hours 0–6 / 6–12 / 12–18 / 18–24 | 678 / 702 / 688 / 680 | 379 / 438 / 347 / 403 |
-| light, the same hours | 3,662 / 3,655 / 3,642 / 3,652 | 196 / 50 / 22 / 269 |
-| valves, the same hours | 2,350 / 2,358 / 2,356 / 2,356 | 343 / 459 / 410 / 419 |
-| plugs, per six hours | 12,960 | about 2,160 |
-| **whole day**: climate, light, valves, plugs | 2,748, 14,611, 9,420, 51,840 | 1,563, 471, 1,572, about 8,640 |
-| whole day: C-Bus states and levels, events | 2,422, 16 | 582, 16 |
+| Table | Messages sent | Predicted rows | **Rows added** |
+|---|---:|---:|---:|
+| `house-zigbee-climate-v2` | 2,748 | 1,563 | **1,563** |
+| `house-zigbee-light` | 14,611 | 471 | **475** |
+| `house-zigbee-trv` | 9,420 | 1,572 | **1,581** |
+| `house-zigbee-plug` (one a minute per plug) | 51,840 | about 8,640 | **8,639** |
+| `house-cbus` (states and levels, events) | 2,438 | 598 | **598** |
+| `house-zigbee-availability` | 76 | 76 | **76** |
+| `house-zigbee-bridge-event` | 1 | 1 | **1** |
+| `house-zigbee-unhandled` (the light-level sensor) | 288 | 288 | **288** |
 
-The six-hour figures after change-only are for a Node-RED that has just started and has nothing to compare with. One that
-has been running forwards a few less.
+The few extra light and valve rows are the house rules at work. `scripts/node-red.sh` turns them on, and they sent seven commands to the
+simulated devices that day: every command gives a report that differs, and the next replayed message changes it back. `house-zigbee-climate`
+(schema version 1) gets nothing: climate goes to version 2.
+
+To replay only a part of the day, expect these rows. They are predictions from the tools, not counted one by one:
+
+| After change-only | hours 0–6 | 6–12 | 12–18 | 18–24 |
+|---|---:|---:|---:|---:|
+| climate | 379 | 438 | 347 | 403 |
+| light | 196 | 50 | 22 | 269 |
+| valves | 343 | 459 | 410 | 419 |
+| plugs | about 2,160 | about 2,160 | about 2,160 | about 2,160 |
+
+They are for a Node-RED that has just started and has nothing to compare with. One that has been running forwards a few less.
+
+**Load the dataset first.** The flows look each device up in `lab_z2m_devices`. Without it every device message ends in
+`house-zigbee-unhandled`, and that dataset is gone after the edge has been switched off. To load it before the first real message:
+
+```bash
+scripts/house-replay.sh run --start 0 --end 1 --only cbus/    # only the retained documents
+scripts/house-dataset.sh
+scripts/house-replay.sh run --speed 60 --collapse-gaps 60     # the whole day, 24 minutes; then wait a minute and count
+```
 
 Three things in it the capture didn't have, so that the later steps have something to show:
 
@@ -48,8 +73,7 @@ Three things in it the capture didn't have, so that the later steps have somethi
 
 **What was checked, and what wasn't** (2026-12-12): `python3 -m unittest discover -s tests` checks the files against the
 replay script, the dataset tool, the columns in `infra/cloud-sinks`, both house rules and the committed Node-RED function.
-The whole day was also replayed into an MQTT broker on a laptop. It has **not** been replayed on the cluster: the table is
-what the tools predict, not rows counted in Delta.
+The whole day was replayed on the cluster once, with seed 1. The step by step commands below were not run again with the synthetic set.
 
 ## The design choice that makes this incremental
 

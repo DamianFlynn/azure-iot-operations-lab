@@ -22,7 +22,7 @@ param aioInstanceName string = 'aio-iot-lab-ne'
 param customLocationName string = 'cl-iot-lab-edge01'
 param site string = 'edge01'
 param clusterName string = 'k3s-iot-lab-edge01'
-@description('Name of the Azure IoT Operations Arc extension : its identity pulls the WASM module. The name ends in a random suffix, different on every cluster; scripts/deploy.sh rules looks it up.')
+@description('Name of the Azure IoT Operations Arc extension: its identity pulls the WASM module. The name ends in a random suffix, different on every cluster; scripts/deploy.sh rules looks it up.')
 param aioExtensionName string
 param enableGraph bool = true
 param enableWasm bool = false
